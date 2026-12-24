@@ -17,10 +17,13 @@ const openPrograms: Map<string, { program: MinderLog; refs: number; channels: Se
 
 // Head-hash persistence. The service worker cannot install OPFS sqlite3_vfs
 // (no COOP/COEP headers → no SharedArrayBuffer/Atomics), so @peerbit's
-// sqlite-backed EntryIndex falls back to a memory store and is wiped on
-// browser restart. The *blocks* do persist (IndexedDBStore), so the log is
-// recoverable as long as we remember the head hashes. We keep them in a tiny
-// IDB store keyed by program address and rebuild the index via
+// sqlite-backed EntryIndex falls back to a memory store and is wiped whenever
+// the service worker is restarted. The entries themselves do persist: the log
+// writes them to its own storage, a "blocks" sublevel of the program's
+// storage (the `minder-peerbit-cache` IndexedDB store, keys ending in
+// `!!blocks!<hash>`). `peer.services.blocks` only ever holds program blocks.
+// So the log is recoverable as long as we remember the head hashes. We keep
+// them in a tiny IDB store keyed by program address and rebuild the index via
 // `log.load({ reset: true, heads })` when an acquire finds zero heads.
 const headsStore = new IndexedDBStore("minder-peerbit-heads");
 
@@ -30,6 +33,9 @@ const persistHeadHashes = async (_peer: any, addressKey: string, shared: any): P
 		if (!lower) return;
 		const heads = await lower.getHeads(true).all();
 		const hashes = heads.map((h: any) => h.hash);
+		// An empty index after a cold start is the state we recover from. Writing
+		// `[]` here would erase the only pointer to the persisted entries.
+		if (hashes.length === 0) return;
 		await headsStore.open();
 		await headsStore.put(addressKey, new TextEncoder().encode(JSON.stringify(hashes)));
 		console.log(`PERSISTED HEADS for ${addressKey}: ${hashes.length} heads`);
@@ -38,7 +44,7 @@ const persistHeadHashes = async (_peer: any, addressKey: string, shared: any): P
 	}
 };
 
-const recoverHeadHashes = async (peer: any, addressKey: string, shared: any): Promise<number> => {
+const recoverHeadHashes = async (_peer: any, addressKey: string, shared: any): Promise<number> => {
 	try {
 		const lower = shared?.log;
 		if (!lower) return 0;
@@ -49,11 +55,17 @@ const recoverHeadHashes = async (peer: any, addressKey: string, shared: any): Pr
 		if (!bytes) return 0;
 		const hashes = JSON.parse(new TextDecoder().decode(bytes));
 		if (!Array.isArray(hashes) || hashes.length === 0) return 0;
-		const blocks = peer.services.blocks;
+		// The base log's own store is where its entries live (see the note above
+		// headsStore). It is local only, so no remote option is needed.
+		const store = lower._storage;
+		if (!store) {
+			console.error("recoverHeadHashes: log has no storage to read entries from");
+			return 0;
+		}
 		const entries = [];
 		for (const hash of hashes) {
 			try {
-				const entry = await Entry.fromMultihash(blocks, hash, { remote: false });
+				const entry = await Entry.fromMultihash(store, hash);
 				entries.push(entry);
 			} catch (e) {
 				console.error("recoverHeadHashes: failed to resolve block", hash, e);
@@ -137,9 +149,10 @@ const acquireProgram = async (
 	entry.channels.add(port);
 	console.log(`ACQUIRED CANONICAL PROGRAM ${storedKey}. CHANNELS COUNT NOW: ${entry.channels.size}`);
 
-	// Persistence fix: a browser restart wipes the (memory-backed, no-OPFS)
-	// EntryIndex while blocks survive in IDB. Rebuild the index from persisted
-	// head hashes when empty, then persist the current heads for next time.
+	// A service worker restart wipes the (memory-backed, no-OPFS) entry index
+	// while the entries stay in IDB. Rebuild the index from the persisted head
+	// hashes when it is empty. The persist call that follows is a no-op while
+	// the index is still empty, so a failed recovery keeps the saved hashes.
 	{
 		const shared = (program as any).log as { log?: any; events?: EventTarget } | undefined;
 		const lower = shared?.log;
