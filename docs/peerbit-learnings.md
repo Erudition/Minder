@@ -1,6 +1,6 @@
 # Peerbit in the service worker: what is unintuitive
 
-Measured on `a4a3d6a3` in Firefox 149 and Chromium 141. Each item cites the code or the log line it came from. Items taken from reading source and not exercised are marked.
+Measured on `a4a3d6a3` in Firefox 149 and Chromium 141. Each item cites the code or the log line it came from. Items taken from reading source and not exercised are marked. Results on the fix branches are in `verification-report.md`.
 
 ## Storage
 
@@ -8,7 +8,7 @@ Measured on `a4a3d6a3` in Firefox 149 and Chromium 141. Each item cites the code
 
 `www/sw.ts:52-55` injects three IndexedDB stores. `storeFactory` becomes `minder-peerbit-cache`, which is `peer.storage` (`node_modules/peerbit/dist/src/peer.js:141`). `blocksStoreFactory` becomes `minder-peerbit-blocks`, which is `peer.services.blocks` (`peer.js:336-337`).
 
-The program block is written to the blocks store by `program.save()`. Appended entries are written to the cache store under string keys of the form `<prefix>!!blocks!<entry hash>`. A one-line entry is a 438-byte value.
+The program block is written to the blocks store by `program.save()`. Appended entries are written to the cache store under string keys of the form `<prefix>!!blocks!<entry hash>`. The prefix is `sha256Base64(log.id)`, the name SharedLog gives its storage sublevel, and `blocks` is the sublevel it keeps entries in (`node_modules/@peerbit/shared-log/dist/src/index.js:132,142,10531`). A one-line entry is a 438-byte value.
 
 `reuse-open RESOLVED` after a restart therefore says nothing about entries. Check `level-js-minder-peerbit-cache`.
 
@@ -26,11 +26,17 @@ Without those headers the index starts empty and `toArray()` returns 0 until som
 
 `persistHeadHashes` runs on `replication:change` and `replicator:join`, and a local append fires `replication:change`. The write lands a few seconds after the append. At 1.5 s the heads store still held the old value. By 8 s it held the new hash.
 
+The saved list sometimes holds an ancestor next to the current head. Loading both still gives the right index.
+
 ## Service worker lifetime
 
 ### The SW stops when idle, and the page's channel dies with it
 
-The Peerbit node, the open programs and the log index all live in the SW. It was alive at 12 s after its last activity and gone by about 45 s, in both browsers. The page's `postMessage` still succeeds, so later appends vanish without an error.
+The Peerbit node, the open programs and the log index all live in the SW. Measured from the moment the page became ready, it was alive at 24 s and gone by 36 s in Chromium, and alive at 22 s and gone by 33 s in Firefox.
+
+Messages on the page's port do not extend that. Appends at +12 s and +24 s were processed, and the SW was still gone by +36 s. The canonical client's `startKeepAlive` (`node_modules/@peerbit/canonical-client/dist/src/client.js:623`) pings over the same port, so it would not keep the SW alive either. The message that starts the SW is the connect message, sent with `navigator.serviceWorker.controller.postMessage`.
+
+After the cutoff the page's `postMessage` still succeeds, so later appends vanish without an error. A holder tab also stops serving share links at that point.
 
 When testing, keep holder and receiver actions in one script. The delay between two tool calls is longer than the idle timeout.
 
@@ -40,17 +46,29 @@ When testing, keep holder and receiver actions in one script. The delay between 
 
 ## Program opening and sharing
 
-### `peer.open(address)` from the page has no timeout by default
+### `peer.open(address)` from the page can wait forever
 
 `loadProgram` forwards `timeoutMs` only if the caller set it (`node_modules/@peerbit/canonical-client/dist/src/client.js:569-570`). The host's own 10 s reuse timeout in `acquireProgram` applies afterwards and cannot help.
 
+Passing `timeout` is not enough either. In `node_modules/@peerbit/blocks/dist/src/remote.js`, `_readFromPeers` starts its 30 s timer only after `await this.resolveRemoteProviders(...)`. With nobody serving the program, that is where the call waits. To bound the open, the page has to time out around it. `fix/peerbit-share-url` does this with a 30 s limit.
+
+A successful fetch from a live holder took about 5 s once and about 22 s once.
+
 ### `?program=` is used only when no address is stored
 
-`www/index.ts:146-151`.
+`www/index.ts:146-151`. `fix/peerbit-share-url` reverses this, so the URL parameter wins.
+
+### An empty shared program reads as "not found"
+
+After the open resolves, the page waits 20 s for a first entry. A program that exists and is served but has no entries yet ends on "Could not open shared program". The receiver has already stored the address by then (`www/index.ts:297`), so its next load without the parameter shows a blank list with no wait.
+
+### A restarted holder serves only entries added since the restart
+
+The index starts empty after a cold start, so a receiver that joins gets only what was appended after the restart. `fix/peerbit-cold-start-recovery` restores the index first. Whether a receiver then receives the recovered entries was not tested.
 
 ### The page appends through a custom channel message
 
-The adapter sends each append as `[0xff, 0x01, ...payload]` (`www/minder-log-client-adapter.ts:80-86`). The SW appends it and broadcasts `[0xff, 0x02, ...payload]` to every open channel (`www/minder-log-host-module.ts:279-304`).
+The adapter sends each append as `[0xff, 0x01, ...payload]` (`www/minder-log-client-adapter.ts:80-86`). The SW appends it and broadcasts `[0xff, 0x02, ...payload]` to every open channel (`www/minder-log-host-module.ts:279-304`). Nothing acknowledges an append back to its sender, which is why a dropped one cannot be detected.
 
 ### Program address and passphrase
 
@@ -58,7 +76,7 @@ The program id is `sha256("minder:" + passphrase)` (`www/index.ts:93-96`, used a
 
 ### Sync when both sides are live
 
-A receiver stays on "Opening MinderLog" until it has the program block from a peer: about 22 s in one run, under a few seconds in another. The entry then arrived within the first poll, in each direction.
+A receiver stays on "Opening MinderLog" until it has the program block from a peer, then the entries arrive within seconds. It worked in both directions between Firefox and Chromium, with one entry and with three.
 
 ## Capacitor on the web
 
@@ -72,16 +90,17 @@ A receiver stays on "Opening MinderLog" until it has the program block from a pe
 ## From source, not exercised
 
 - `log.load({ reset: true, heads })` prunes heads with `opts.heads.map(x => x.hash)`, so it needs `Entry` objects. Hash strings would remove every head.
-- `Entry.fromMultihash(store, hash, options)` calls `store.get(hash, options)`.
 
 ## Running this test with browser automation
 
 - Build and serve: `pnpm run build`, then `python3 -m http.server 8899 --bind 127.0.0.1 --directory dist`. Only the static build was tested.
-- Launch Chromium as a background process: `chromium --remote-debugging-port=9222 --user-data-dir=<new directory> about:blank`. A headed window starts on this Wayland session without `--no-sandbox`. A launch inside a foreground shell call is killed when that call hits its timeout.
+- Launch Chromium as a background process: `chromium --remote-debugging-port=9222 --user-data-dir=<new directory> about:blank`. A headed window starts on this Wayland session without `--no-sandbox`. It prints Vulkan and EGL errors at startup and works anyway. A launch inside a foreground shell call is killed when that call hits its timeout.
+- To stop that Chromium, use a pattern that cannot match the shell running it, for example `pkill -f '[m]inder-chromium-profile'`. A plain `pkill -f '<profile path>'` kills the calling shell too. chrome-devtools-mcp reconnects after the browser is relaunched on the same port.
+- After a rebuild, unregister the service worker and reload each test page, so it picks up the new `sw.js` instead of waiting for an update.
+- A navigation to a URL that differs only by fragment does not reload, whether through `navigate_page` or `location.href`. Use `location.reload()`.
 - firefox-devtools-mcp 0.10.7:
   - `window.prompt()` returns `null` after about 70 ms, and `accept_dialog` never sees a dialog. Seed the passphrase instead.
   - There is no `restart_firefox` tool. Unregister the SW and reload for a cold start.
-  - `navigate_page` to a URL that differs only by fragment does not reload.
   - `evaluate_script` times out after 5 s unless given a longer timeout.
   - The console list includes every open tab, so each SW line appears once per tab.
-- chrome-devtools-mcp: the task input appears in snapshots as a `textbox` with no name. `new_page` returns the page list. `isolatedContext` starts a page with fresh storage.
+- chrome-devtools-mcp: the task input appears in snapshots as a `textbox` with no name. `new_page` returns the whole page list, so read the new page's id from the line marked `[selected]`. `isolatedContext` starts a page with fresh storage.
