@@ -29,3 +29,9 @@ Notes:
 - The browser build of `@peerbit/any-store` defaults to `MemoryStore` unless `directory` is passed to `Peerbit.create`.
 - Pass a directory string (e.g., `directory: "minder-peerbit"`) to switch to `OPFSStore` and survive page reloads.
 - When using a directory, copy the OPFS worker asset from `@peerbit/any-store-opfs/dist/assets/opfs/` into `www/vite-extra-assets/peerbit/opfs/` so Vite serves it at `/peerbit/opfs/opfs.worker.min.js`.
+
+## Peerbit Program Addressing
+
+- A program address that comes from a `?program=` URL parameter or from stored preferences implies existing data. If that data cannot be found through peering, show an explicit "not found" error. Never create a program implicitly and never show an empty list in its place.
+- The only time a program may be created from scratch is an explicit "Start from Scratch" action.
+- An entry the user has added must survive a service worker cold start (a browser restart, or the browser stopping an idle SW) and must never be dropped without an error.
