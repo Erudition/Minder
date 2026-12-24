@@ -1,6 +1,6 @@
 # Design: acknowledged appends and reconnect for the service worker host
 
-Status: proposal. Nothing here is implemented. It should be built on top of `fix/peerbit-cold-start-recovery`, because the reconnect path relies on a restarted service worker restoring the log from IndexedDB.
+Status: implemented on `fix/peerbit-append-ack-reconnect` (`466873ee` and `37633555`), which is built on both earlier fix branches. It needs `fix/peerbit-cold-start-recovery`, because the reconnect path relies on a restarted service worker restoring the log from IndexedDB. The results of the test plan are at the end.
 
 Measurements referred to below are in `verification-report.md`.
 
@@ -53,10 +53,12 @@ Page (`www/index.ts`):
   2. Call `openHost()`.
   3. Attach `onSyncChange`.
   4. Run the dedupe check below, then flush the pending queue through `sendOps`.
-  5. On failure, retry after 1 s, 3 s and 9 s.
+  5. On failure, retry after 1 s and after 3 s, three attempts in all.
 - After the last failed attempt, keep the queue, write it to Preferences under `minder-pending-ops`, and show one error. Retry at the next append, on `visibilitychange`, and after `openHost()` at startup.
 
-Dedupe before a resend. A timed-out append may have landed after all. Before flushing, read `proxy.log.toArray()` once and drop any pending op whose payload is already in the log.
+Dedupe before a resend. A timed-out append may have landed after all. After a reconnect, and at startup when ops were saved by an earlier session, read `proxy.log.toArray()` once and drop any pending op whose payload is already in the log.
+
+The log is not read at other times. On a channel whose worker is gone that read is itself an RPC to the dead worker: it hangs for the transport's 30 s timeout and would fail the append before the 5 s check ever ran. The first version of the implementation did exactly that and was corrected before it was built.
 
 ### 3. Keep the service worker alive while the page is in use
 
@@ -80,24 +82,33 @@ SW (`www/sw.ts`): leave the keep-alive op out of the `SW Message Received` log l
 - Reconnecting before the cold-start branch is merged would reopen an empty log, and the page would then diverge from what is stored. Do not ship this without that branch.
 - The fallback path for a page that cannot connect at all (`Could not connect to service worker`, `:208-224`) stays as it is.
 
-## Test plan
+## Test plan and results
 
-Run with the same two-browser setup as the report.
+Run on `37633555` in Chromium and Firefox, on one machine. The service worker cannot be stopped from the automation, so the dead-channel cases were produced by blocking the page's keep-alive message from inside the page and letting the browser idle the worker out.
 
-1. Acknowledgement only (keep-alive disabled in the build): reload, wait 45 s, append. Expect the timeout at 5 s, one reconnect, the entry stored, no error.
-2. With keep-alive: reload, wait 60 s, append. Expect an acknowledgement within a second and no `SW: Creating PeerbitCanonicalRuntime...` line in between.
-3. Hidden tab: reload, send the tab to the background for 60 s, bring it back, append. Expect a reconnect on becoming visible and a stored entry.
-4. Rejected append: make the SW's append throw. Expect an error and the op still in the pending queue.
-5. Timed-out append that landed: expect the dedupe check to drop it.
-6. Pending ops across a reload: append during a forced outage, reload, expect the op to be appended at startup.
-7. The seven checks in `manual-verification-guide.md`, on the merged branches.
+| # | Check | Result |
+|---|---|---|
+| 1 | Append while the SW is live | Acknowledged and stored. Both browsers. |
+| 2 | Append 65 s to 69 s after load, nothing in between | Stored. The console shows `SW: Creating PeerbitCanonicalRuntime...` once, so the worker stayed alive on the keep-alive. Both browsers. |
+| 3 | Keep-alive blocked, worker idle-dead, append 50 s after load | No acknowledgement for about 5 s, then the connect message, `Creating PeerbitCanonicalRuntime`, `RECOVERED HEADS`, `Reconnected to the service worker`, the resend, stored about 8 s after typing. No error. Both browsers. |
+| 4 | Tab visible again after 45 s of silence (`visibilitychange` dispatched) | `Nothing heard from the service worker for a while; reconnecting.`, then `Reconnected to the service worker`. The next append was stored. Chromium. |
+| 5 | Outage: the page is told there is no service worker, then an append | `Reconnecting to the service worker failed: Error: No service worker to connect to` three times, then `Could not save 1 entry to the log. It is kept and will be retried.` The op was saved under `minder-pending-ops` with its program address and never reached the log. Chromium. |
+| 6 | Next append after the outage ended | Reconnect, then two `SW RECEIVED 0xff 0x01`: the saved op first, the new one second. Pending cleared. Chromium. |
+| 7 | Reload after an outage | The op was appended at startup (`TOARRAY LENGTH` 9, then 10), shown in the list, pending cleared. Chromium. |
+
+Not exercised:
+
+- An append rejected by the worker, the `0xff 0x04` path. Nothing in the test made `log.append` throw.
+- The dedupe read finding a timed-out append that had landed. It needs a worker that appends but drops the acknowledgement.
+- A real hidden tab. Timers were not throttled in the automation, so check 4 used a dispatched event on a visible tab.
+- A real browser restart on this branch. The cold-start branch was checked through one.
+
+After a failed reconnect the page holds no channel object, so the next append reconnects at once instead of waiting out the 5 s. Check 6 showed that.
 
 ## Size
 
-About 10 lines in the SW, 30 in the adapter and 100 in the page.
+About 15 lines in the SW, 35 in the adapter and 190 in the page. The page part is nearly twice the estimate.
 
-## Decisions for the owner
+## Decisions taken
 
-1. Is 5 s the right acknowledgement timeout, with three reconnect attempts?
-2. Is the one extra `toArray()` read before a resend acceptable, to avoid a duplicate entry?
-3. Should pending ops be saved across reloads? That is what makes "never dropped without an error" hold when the tab is closed during an outage.
+The owner approved the design with its defaults: a 5 s acknowledgement timeout, three reconnect attempts, one log read before a resend, and pending ops saved across reloads.
