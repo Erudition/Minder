@@ -312,6 +312,18 @@ export const minderLogModule: CanonicalModule = {
 							}
 						}).catch((err) => {
 							console.error("SW PROGRAM LOG APPEND FAILED:", err);
+							// Tell the sender, so the page reports the failure instead of
+							// losing the op. [0xff, 0x04] is the append rejection prefix.
+							const message = new TextEncoder().encode(String((err as Error)?.message ?? err));
+							const rejection = new Uint8Array(2 + message.length);
+							rejection[0] = 0xff;
+							rejection[1] = 0x04;
+							rejection.set(message, 2);
+							try {
+								port.send(rejection);
+							} catch (e) {
+								console.error("SW APPEND REJECTION SEND FAILED:", e);
+							}
 						});
 						return;
 					}

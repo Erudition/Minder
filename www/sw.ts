@@ -58,7 +58,8 @@ const peerStorageOptions = {
 let hostPromise: Promise<any> | undefined
 
 self.addEventListener('message', (event: any) => {
-  console.log("SW Message Received:", event.data);
+	// The page's keep-alive is only there to reset the idle timer; keep it out of the log.
+	if (event.data?.op !== '__minder_keepalive') console.log("SW Message Received:", event.data);
 	if (
 		event.data?.op === '__peerbit_canonical_connect__' ||
 		event.data?.__peerbit_canonical_connect__ === true
