@@ -98,11 +98,10 @@ const URL_SHARE_OPEN_TIMEOUT_MS = 30_000;
 // The browser stops the service worker after about 30 s without a message
 // addressed to it, and the page's channel then leads nowhere. A message posted
 // through navigator.serviceWorker.controller keeps it alive, so the page sends
-// one regularly while it is visible.
+// one regularly, in foreground and background tabs alike.
 const SW_KEEPALIVE_MS = 20_000;
 const SW_KEEPALIVE_OP = "__minder_keepalive";
-// Nothing heard from the service worker for this long when the tab becomes
-// visible again suggests it was stopped while the tab was hidden.
+// Nothing heard from the service worker for this long suggests it was stopped.
 const SW_SILENCE_MS = 40_000;
 // Ops that could not be appended are kept, also across reloads, together with
 // the program they belong to.
@@ -339,23 +338,45 @@ async function startElmApp() {
       attachSyncListener();
     };
 
-    const onSyncChange = async (evt?: any): Promise<void> => {
-      console.log("ON SYNC CHANGE FIRED! Detail:", !!evt?.detail);
-      let opText: string | undefined;
-      if (evt?.detail instanceof Uint8Array) {
-        opText = new TextDecoder().decode(evt.detail);
-      } else if (proxy) {
-        opText = (await opsInLog()).join("❃");
+    // The ops text last handed to Elm, so that an unchanged log is not sent again.
+    let lastSentOps = "";
+    let refreshing: Promise<void> | undefined;
+    let refreshQueued = false;
+    // Bring the list up to date from the log. One read runs at a time, and events
+    // that arrive during a read collapse into a single later read.
+    const refreshFromLog = async (): Promise<void> => {
+      if (refreshing) {
+        refreshQueued = true;
+        return refreshing;
       }
-      console.log("ON SYNC CHANGE SENDING TO ELM:", opText?.slice(0, 50));
-      if (opText && app?.ports.replicatorIn) {
-        app.ports.replicatorIn.send(opText);
-      }
+      refreshing = (async () => {
+        do {
+          refreshQueued = false;
+          const opText = (await opsInLog()).join("❃");
+          if (opText === lastSentOps) continue;
+          lastSentOps = opText;
+          if (opText && app?.ports.replicatorIn) {
+            console.log("SENDING LOG TO ELM:", opText.length);
+            app.ports.replicatorIn.send(opText);
+          }
+        } while (refreshQueued);
+      })().finally(() => {
+        refreshing = undefined;
+      });
+      return refreshing;
+    };
+    // Runs on the proxy's events. "change" is our own broadcast of an append made
+    // through this page. "join" is the worker reporting that entries were joined
+    // into the log, which is what another device's entries look like.
+    // "replication:change" fires many times while replication is in progress.
+    const onSyncChange = (): void => {
+      void refreshFromLog().catch((error) => console.warn("Could not refresh the list from the log.", error));
     };
     // Attached again after every reconnect, to the proxy that is current then.
     const attachSyncListener = (): void => {
       if (!proxy) return;
       proxy.events.addEventListener("change", onSyncChange);
+      proxy.events.addEventListener("join", onSyncChange);
       proxy.events.addEventListener("replication:change", onSyncChange);
     };
 
@@ -453,21 +474,30 @@ async function startElmApp() {
     };
 
     // A message posted through the controller resets the service worker's idle
-    // timer, unlike messages on the page's channel. Timers are throttled in
-    // hidden tabs, so check the channel when the page becomes visible again.
+    // timer, unlike messages on the page's channel. It is sent while the tab is
+    // hidden too, so a tab in the background stays reachable for other devices.
+    // The worker extends its own lifetime on each message, because timers in a
+    // hidden tab are throttled and may fire only once a minute.
     const keepServiceWorkerAlive = (): void => {
-      if (document.visibilityState !== "visible") return;
       navigator.serviceWorker?.controller?.postMessage({ op: SW_KEEPALIVE_OP });
     };
 
     await loadPendingOps();
     if (pending.ops.length > 0) needsLogRead = true;
     setInterval(keepServiceWorkerAlive, SW_KEEPALIVE_MS);
+    // Coming back to the foreground is the one moment the page can count on
+    // after it has been hidden or frozen: reconnect if the channel went quiet,
+    // send anything still pending, then bring the list up to date.
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState !== "visible" || Date.now() - lastHeardFromSw < SW_SILENCE_MS) return;
-      console.log("Nothing heard from the service worker for a while; reconnecting.");
-      const attempt = pending.ops.length > 0 ? flushPendingOps() : reconnect();
-      void attempt.catch(reportAppendFailure);
+      if (document.visibilityState !== "visible") return;
+      void (async () => {
+        if (Date.now() - lastHeardFromSw >= SW_SILENCE_MS) {
+          console.log("Nothing heard from the service worker for a while; reconnecting.");
+          await reconnect();
+        }
+        if (pending.ops.length > 0) await flushPendingOps();
+        await refreshFromLog();
+      })().catch(reportAppendFailure);
     });
     
     async function startFromScratch() {
@@ -601,6 +631,7 @@ async function startElmApp() {
           else if (typeof value === "string") ops.push(value);
         }
         allOpsText = ops.join("❃");
+        lastSentOps = allOpsText;
         console.log("RELOAD: ALL OPS TEXT LENGTH:", allOpsText.length, "OPS COUNT:", ops.length, "PREVIEW:", allOpsText.slice(0, 100));
         updateLoadInfo("Peerbit host ready");
       }
@@ -629,8 +660,9 @@ async function startElmApp() {
         if (allOpsText && app.ports.replicatorIn) {
           const opsToSend = allOpsText;
           setTimeout(() => {
-            console.log("SENDING INITIAL STORED OPS TO ELM:", opsToSend.slice(0, 50));
-            if (app.ports.replicatorIn) {
+            // Skip it if a refresh has already sent something newer in the meantime.
+            if (app.ports.replicatorIn && lastSentOps === opsToSend) {
+              console.log("SENDING INITIAL STORED OPS TO ELM:", opsToSend.slice(0, 50));
               app.ports.replicatorIn.send(opsToSend);
             }
           }, 100);

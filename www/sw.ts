@@ -57,9 +57,20 @@ const peerStorageOptions = {
 
 let hostPromise: Promise<any> | undefined
 
+// How long the worker stays alive after a keep-alive message. Browsers cap a
+// waitUntil lifetime at five minutes.
+const SW_LIFETIME_MS = 4 * 60 * 1000
+
 self.addEventListener('message', (event: any) => {
 	// The page's keep-alive is only there to reset the idle timer; keep it out of the log.
 	if (event.data?.op !== '__minder_keepalive') console.log("SW Message Received:", event.data);
+	// Stay alive for a while after each keep-alive. A page in a background tab
+	// has its timers throttled and may send only once a minute, which is longer
+	// than the idle timeout, so the message alone is not enough to keep this
+	// worker running between two of them.
+	if (event.data?.op === '__minder_keepalive' && typeof event.waitUntil === 'function') {
+		event.waitUntil(new Promise<void>((resolve) => setTimeout(resolve, SW_LIFETIME_MS)))
+	}
 	if (
 		event.data?.op === '__peerbit_canonical_connect__' ||
 		event.data?.__peerbit_canonical_connect__ === true
