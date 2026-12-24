@@ -89,10 +89,28 @@ updateLoadInfo("Starting JS");
 
 const PROGRAM_ADDRESS_KEY = "minder-peerbit-program-address";
 const URL_SHARE_DATA_WAIT_MS = 20_000; // 20 seconds for head exchange on cross-browser ?program= shares
+// Upper bound on opening a shared program whose block has to come from a peer.
+// The slowest observed fetch with the holder online took about 22 seconds. The
+// page enforces this itself: the library's timeout does not cover the time
+// spent resolving providers, which is where the open waits when nobody serves
+// the program.
+const URL_SHARE_OPEN_TIMEOUT_MS = 30_000;
 
 async function sha256Bytes(text: string): Promise<Uint8Array> {
   const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return new Uint8Array(hashBuffer);
+}
+
+// Reject if `promise` has not settled within `ms`. The underlying work keeps
+// running; callers must not rely on it being cancelled.
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (value) => { clearTimeout(timer); resolve(value); },
+      (error) => { clearTimeout(timer); reject(error); },
+    );
+  });
 }
 
 async function readPassphraseSilently(): Promise<string | undefined> {
@@ -142,9 +160,13 @@ async function startElmApp() {
     } catch (error) {
         console.error("Failed to read stored program address; continuing without one.", error);
     }
-    // Cross-browser sync: allow sharing a program address via ?program=<address>
+    // Cross-browser sync: allow sharing a program address via ?program=<address>.
+    // An address in the URL takes precedence over a stored one: whoever opened
+    // this link asked for that program. It is also what makes the open bounded
+    // and the empty-data wait apply. continueAfterOpen stores the opened
+    // address, so the shared program replaces the stored one.
     const urlProgramAddress = new URLSearchParams(window.location.search).get('program');
-    if (!storedProgramAddress && urlProgramAddress) {
+    if (urlProgramAddress) {
         storedProgramAddress = urlProgramAddress;
         programAddressFromUrl = true;
         console.log("RELOAD DEBUG: Using program address from URL param:", storedProgramAddress);
@@ -259,7 +281,18 @@ async function startElmApp() {
     try {
       if (storedProgramAddress) {
         console.log("RELOAD DEBUG: Opening stored address:", storedProgramAddress);
-        result = await peer.open(storedProgramAddress);
+        if (programAddressFromUrl) {
+          // A shared address has no local copy to fall back on, and the remote
+          // block fetch can wait indefinitely when nobody is serving the
+          // program. Bound the whole open here and report it as not found.
+          result = await withTimeout(
+            peer.open(storedProgramAddress, { timeout: URL_SHARE_OPEN_TIMEOUT_MS }),
+            URL_SHARE_OPEN_TIMEOUT_MS,
+            `Timed out opening shared program ${storedProgramAddress}`,
+          );
+        } else {
+          result = await peer.open(storedProgramAddress);
+        }
         console.log("RELOAD DEBUG: Opened stored address result:", result);
       } else if (programAddressFromUrl) {
         console.log("RELOAD DEBUG: Opening URL address:", storedProgramAddress);
