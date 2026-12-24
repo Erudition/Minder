@@ -24,7 +24,7 @@ import { connectServiceWorker, connectSharedWorker, PeerbitCanonicalClient, type
 import { CanonicalConnection, CanonicalChannelMessage, CanonicalFrame } from '@peerbit/canonical-transport';
 import { deserialize } from '@dao-xyz/borsh';
 import { MinderLog } from './minder-log.js';
-import { minderLogAdapter, type MinderLogProxy } from './minder-log-client-adapter.js';
+import { AppendAckTimeoutError, minderLogAdapter, setInboundListener, type MinderLogProxy } from './minder-log-client-adapter.js';
 import { registerSW } from 'virtual:pwa-register';
 
 // Monkey patch CanonicalConnection.prototype.onMessage to survive instanceof mismatch across bundler chunks
@@ -95,6 +95,18 @@ const URL_SHARE_DATA_WAIT_MS = 20_000; // 20 seconds for head exchange on cross-
 // spent resolving providers, which is where the open waits when nobody serves
 // the program.
 const URL_SHARE_OPEN_TIMEOUT_MS = 30_000;
+// The browser stops the service worker after about 30 s without a message
+// addressed to it, and the page's channel then leads nowhere. A message posted
+// through navigator.serviceWorker.controller keeps it alive, so the page sends
+// one regularly while it is visible.
+const SW_KEEPALIVE_MS = 20_000;
+const SW_KEEPALIVE_OP = "__minder_keepalive";
+// Nothing heard from the service worker for this long when the tab becomes
+// visible again suggests it was stopped while the tab was hidden.
+const SW_SILENCE_MS = 40_000;
+// Ops that could not be appended are kept, also across reloads, together with
+// the program they belong to.
+const PENDING_OPS_KEY = "minder-pending-ops";
 
 async function sha256Bytes(text: string): Promise<Uint8Array> {
   const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -244,11 +256,219 @@ async function startElmApp() {
       if (loadInfo) loadInfo.style.display = "none";
       return;
     }
-    const peer = await PeerbitCanonicalClient.create(client, { adapters: [minderLogAdapter] });
+    let peer = await PeerbitCanonicalClient.create(client, { adapters: [minderLogAdapter] });
     updateLoadInfo("Opening MinderLog");
     let proxy: MinderLogProxy | undefined;
     let result: any;
     console.log("RELOAD DEBUG: storedProgramAddress is:", storedProgramAddress);
+
+    // ---- Appends, acknowledgement and reconnect -------------------------------
+    // An append only counts as stored once the service worker broadcasts it
+    // back. If that does not happen, the browser has probably stopped the
+    // worker; the page reconnects, reopens the program and sends the op again.
+    // Ops that still cannot be appended are kept and reported, never dropped.
+    let app: any;
+    let lastHeardFromSw = Date.now();
+    let reconnecting: Promise<void> | undefined;
+    let flushing: Promise<void> | undefined;
+    const pending: { address?: string; ops: string[] } = { ops: [] };
+    const encoder = new TextEncoder();
+
+    setInboundListener(() => { lastHeardFromSw = Date.now(); });
+
+    const loadPendingOps = async (): Promise<void> => {
+      try {
+        const res = await Preferences.get({ key: PENDING_OPS_KEY });
+        const parsed = res.value ? JSON.parse(res.value) : undefined;
+        if (parsed && typeof parsed.address === "string" && Array.isArray(parsed.ops)) {
+          pending.address = parsed.address;
+          pending.ops = parsed.ops.filter((op: unknown) => typeof op === "string" && op.length > 0);
+        }
+      } catch (error) {
+        console.error("Could not read pending ops; continuing without them.", error);
+      }
+    };
+    // Only removes the stored record when it belongs to the current program, so
+    // ops saved for another program stay in storage for that program.
+    const savePendingOps = async (): Promise<void> => {
+      try {
+        if (pending.ops.length > 0) {
+          await Preferences.set({ key: PENDING_OPS_KEY, value: JSON.stringify(pending) });
+          return;
+        }
+        const res = await Preferences.get({ key: PENDING_OPS_KEY });
+        const parsed = res.value ? JSON.parse(res.value) : undefined;
+        if (parsed && parsed.address === pending.address) {
+          await Preferences.remove({ key: PENDING_OPS_KEY });
+        }
+      } catch (error) {
+        console.error("Could not save pending ops.", error);
+      }
+    };
+    const opsInLog = async (): Promise<string[]> => {
+      if (!proxy) return [];
+      const decoder = new TextDecoder();
+      const ops: string[] = [];
+      for (const entry of await proxy.log.toArray()) {
+        const value = await Promise.resolve(entry.getPayloadValue());
+        if (value instanceof Uint8Array) ops.push(decoder.decode(value));
+        else if (typeof value === "string") ops.push(value);
+      }
+      return ops;
+    };
+
+    // Reconnect to the service worker and reopen the current program. The
+    // connect message starts the worker if the browser has stopped it.
+    const openHost = async (): Promise<void> => {
+      const oldProxy = proxy;
+      proxy = undefined;
+      // Closing talks to the worker, which may be gone. Do not wait on that.
+      await withTimeout(Promise.resolve(oldProxy?.close()), 1_000, "close timed out")
+        .catch(() => console.warn("The old channel did not close within 1 s. The service worker was probably stopped."));
+      const registration = await navigator.serviceWorker.getRegistration();
+      const swTarget = navigator.serviceWorker.controller || registration?.active;
+      if (!swTarget) throw new Error("No service worker to connect to");
+      const nextClient = await connectServiceWorker({ serviceWorker: swTarget, timeoutMs: 30_000 });
+      if (!nextClient) throw new Error("Connecting to the service worker failed");
+      client = nextClient;
+      peer = await PeerbitCanonicalClient.create(client, { adapters: [minderLogAdapter] });
+      if (!storedProgramAddress) throw new Error("No program address to reopen");
+      const reopened = await peer.open(storedProgramAddress);
+      proxy = reopened?.proxy || reopened;
+      lastHeardFromSw = Date.now();
+      attachSyncListener();
+    };
+
+    const onSyncChange = async (evt?: any): Promise<void> => {
+      console.log("ON SYNC CHANGE FIRED! Detail:", !!evt?.detail);
+      let opText: string | undefined;
+      if (evt?.detail instanceof Uint8Array) {
+        opText = new TextDecoder().decode(evt.detail);
+      } else if (proxy) {
+        opText = (await opsInLog()).join("❃");
+      }
+      console.log("ON SYNC CHANGE SENDING TO ELM:", opText?.slice(0, 50));
+      if (opText && app?.ports.replicatorIn) {
+        app.ports.replicatorIn.send(opText);
+      }
+    };
+    // Attached again after every reconnect, to the proxy that is current then.
+    const attachSyncListener = (): void => {
+      if (!proxy) return;
+      proxy.events.addEventListener("change", onSyncChange);
+      proxy.events.addEventListener("replication:change", onSyncChange);
+    };
+
+    // Three attempts: at once, after 1 s and after 3 s.
+    const reconnect = (): Promise<void> => {
+      if (!reconnecting) {
+        reconnecting = (async () => {
+          for (const delayMs of [0, 1_000, 3_000]) {
+            if (delayMs > 0) {
+              await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+            }
+            try {
+              await openHost();
+              console.log("Reconnected to the service worker");
+              return;
+            } catch (error) {
+              console.error("Reconnecting to the service worker failed:", error);
+            }
+          }
+          throw new Error("Could not reconnect to the service worker");
+        })().finally(() => {
+          reconnecting = undefined;
+        });
+      }
+      return reconnecting;
+    };
+
+    // Set when the log must be read before the next append: after a reconnect,
+    // or at startup with ops saved by an earlier session. An append that timed
+    // out may have landed after all, and resending it would duplicate it. The
+    // log is not read at other times, because on a channel whose worker is gone
+    // that read would itself hang.
+    let needsLogRead = false;
+
+    // Send the queued ops in order. One flush runs at a time.
+    const flushPendingOps = (): Promise<void> => {
+      if (!flushing) {
+        flushing = (async () => {
+          let known: Set<string> | undefined;
+          let reconnects = 0;
+          while (pending.ops.length > 0) {
+            const op = pending.ops[0];
+            try {
+              if (!proxy) {
+                await reconnect();
+                needsLogRead = true;
+              }
+              if (needsLogRead) {
+                known = new Set(await opsInLog());
+                needsLogRead = false;
+              }
+              if (!known || !known.has(op)) {
+                const appendFn = proxy ? (proxy as any).append : undefined;
+                if (!appendFn) throw new Error("No path to append to the log");
+                await appendFn(encoder.encode(op));
+                known?.add(op);
+              }
+              pending.ops.shift();
+            } catch (error) {
+              if (error instanceof AppendAckTimeoutError && reconnects < 3) {
+                reconnects += 1;
+                await reconnect();
+                needsLogRead = true;
+                continue;
+              }
+              throw error;
+            } finally {
+              await savePendingOps();
+            }
+          }
+        })().finally(() => {
+          flushing = undefined;
+        });
+      }
+      return flushing;
+    };
+
+    const sendOps = async (ops: string[]): Promise<void> => {
+      pending.ops.push(...ops);
+      await savePendingOps();
+      do {
+        await flushPendingOps();
+      } while (pending.ops.length > 0);
+    };
+
+    const reportAppendFailure = (error: unknown): void => {
+      const entry = pending.ops.length === 1 ? "entry" : "entries";
+      const kept = pending.ops.length === 1 ? "It is" : "They are";
+      console.error(`Could not save ${pending.ops.length} ${entry} to the log. ${kept} kept and will be retried.`, error);
+      try {
+        app?.ports.toastPort?.send(`Could not save ${pending.ops.length === 1 ? "an" : pending.ops.length} ${entry}. ${kept} kept and will be retried.`);
+      } catch {
+        // The toast port is optional.
+      }
+    };
+
+    // A message posted through the controller resets the service worker's idle
+    // timer, unlike messages on the page's channel. Timers are throttled in
+    // hidden tabs, so check the channel when the page becomes visible again.
+    const keepServiceWorkerAlive = (): void => {
+      if (document.visibilityState !== "visible") return;
+      navigator.serviceWorker?.controller?.postMessage({ op: SW_KEEPALIVE_OP });
+    };
+
+    await loadPendingOps();
+    if (pending.ops.length > 0) needsLogRead = true;
+    setInterval(keepServiceWorkerAlive, SW_KEEPALIVE_MS);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible" || Date.now() - lastHeardFromSw < SW_SILENCE_MS) return;
+      console.log("Nothing heard from the service worker for a while; reconnecting.");
+      const attempt = pending.ops.length > 0 ? flushPendingOps() : reconnect();
+      void attempt.catch(reportAppendFailure);
+    });
     
     async function startFromScratch() {
       updateLoadInfo("Starting from scratch...");
@@ -336,6 +556,19 @@ async function startElmApp() {
         console.log("RELOAD DEBUG: Share URL for other browser:", shareUrl);
       }
       proxy = result?.proxy || result;
+      lastHeardFromSw = Date.now();
+
+      // Ops saved for a different program stay in storage for that program.
+      const openedAddress = result?.address ? result.address.toString() : storedProgramAddress;
+      if (pending.address !== openedAddress) {
+        pending.address = openedAddress;
+        pending.ops = [];
+      }
+      try {
+        await flushPendingOps();
+      } catch (error) {
+        reportAppendFailure(error);
+      }
 
       // URL-share (cross-browser): the program address must actually deliver its
       // data via peering. If nothing arrives within a bounded window, the address
@@ -373,7 +606,7 @@ async function startElmApp() {
       }
 
       updateLoadInfo("Starting Elm app");
-      let app = Elm.Main.init({ flags: 
+      app = Elm.Main.init({ flags: 
           { storedRonMaybe : null // Phase 1: do not migrate old Preferences data; Peerbit is the source of truth
           , darkTheme: window.matchMedia('(prefers-color-scheme: dark)').matches
           , notifPermission : await LocalNotifications.checkPermissions()
@@ -383,19 +616,12 @@ async function startElmApp() {
       (window as any).app = app;
 
       if (app.ports.replicatorOut) {
-        const encoder = new TextEncoder();
-        app.ports.replicatorOut.subscribe(async function(data: string) {
-          console.log("REPLICATOR OUT RECEIVED:", data, "proxy:", proxy);
-          if (proxy) {
-            const ops = data.split("❃").filter((op: string) => op.length > 0);
-            const appendFn = (proxy as any).proxy?.append || (proxy as any).append || (proxy as any).log?.append;
-            console.log("APPEND TARGET IS:", appendFn);
-            if (appendFn) {
-              for (const op of ops) {
-                await appendFn(encoder.encode(op));
-              }
-            }
-          }
+        app.ports.replicatorOut.subscribe(function(data: string) {
+          console.log("REPLICATOR OUT RECEIVED:", data);
+          const ops = data.split("❃").filter((op: string) => op.length > 0);
+          // sendOps waits for each append to be acknowledged and reconnects
+          // when one is not. Ops it cannot place are kept and reported.
+          void sendOps(ops).catch(reportAppendFailure);
         });
       }
 
@@ -410,29 +636,7 @@ async function startElmApp() {
           }, 100);
         }
         // Live cross-tab & replication sync
-        const onSyncChange = async (evt?: any) => {
-          console.log("ON SYNC CHANGE FIRED! Detail:", !!evt?.detail);
-          const decoder = new TextDecoder();
-          let opText: string | undefined;
-          if (evt?.detail instanceof Uint8Array) {
-            opText = decoder.decode(evt.detail);
-          } else {
-            const entries = await proxy.log.toArray();
-            const ops: string[] = [];
-            for (const entry of entries) {
-              const value = await Promise.resolve(entry.getPayloadValue());
-              if (value instanceof Uint8Array) ops.push(decoder.decode(value));
-              else if (typeof value === "string") ops.push(value);
-            }
-            opText = ops.join("❃");
-          }
-          console.log("ON SYNC CHANGE SENDING TO ELM:", opText?.slice(0, 50));
-          if (opText && app.ports.replicatorIn) {
-            app.ports.replicatorIn.send(opText);
-          }
-        };
-        proxy.events.addEventListener("change", onSyncChange);
-        proxy.events.addEventListener("replication:change", onSyncChange);
+        attachSyncListener();
       }
 
       elmStarted(app);
