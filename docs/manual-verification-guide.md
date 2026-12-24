@@ -2,15 +2,17 @@
 
 Steps to reproduce the findings in `verification-report.md` by hand. The expected result in each check is what `master` at `a4a3d6a3` does. Where a fix branch differs, this table says what you will see on it.
 
-| Check | `master` | `fix/peerbit-cold-start-recovery` | `fix/peerbit-share-url` |
-|---|---|---|---|
-| 1, entry while the SW is live | reaches the log | same | same |
-| 2, entry after waiting a minute | dropped | dropped | dropped |
-| 3, cold start | entries lost | entries recovered | entries lost |
-| 4, share URL, holder open | entry arrives | not run | entry arrives |
-| 5, share URL, nobody serving | spins indefinitely | not run | error after about 40 s |
-| 6, stored profile opens a share URL | opens its own program | not run | opens the shared program |
-| 7, no profile | "No profile found" | same | same |
+| Check | `master` | cold-start branch | share-url branch | append-ack branch |
+|---|---|---|---|---|
+| 1, entry while the SW is live | reaches the log | same | same | reaches the log, acknowledged |
+| 2, entry after waiting a minute | dropped | dropped | dropped | stored |
+| 3, cold start | entries lost | entries recovered | entries lost | entries recovered |
+| 4, share URL, holder open | entry arrives | not run | entry arrives | not run |
+| 5, share URL, nobody serving | spins indefinitely | not run | error after about 40 s | not run |
+| 6, stored profile opens a share URL | opens its own program | not run | opens the shared program | not run |
+| 7, no profile | "No profile found" | same | same | not run |
+
+The branches are `fix/peerbit-cold-start-recovery`, `fix/peerbit-share-url` and `fix/peerbit-append-ack-reconnect`. The last is built on the other two.
 
 ## Setup
 
@@ -35,6 +37,7 @@ Entries are added on `#/task-list`, in the box labelled "Type new project name h
 1. Load the page and wait a minute without touching it.
 2. Add an entry.
 3. The entry appears in the list. Expect no `SW RECEIVED` line and no change in `minder-peerbit-cache` or `minder-peerbit-heads`.
+4. On `fix/peerbit-append-ack-reconnect` the entry is stored instead, and the console shows `SW: Creating PeerbitCanonicalRuntime...` only once. A message from the page every 20 s keeps the worker alive.
 4. Reload. The entry is gone.
 
 ## Check 3: nothing survives a cold start
@@ -65,3 +68,26 @@ Entries are added on `#/task-list`, in the box labelled "Type new project name h
 
 1. Open `http://localhost:8899/` with no stored address and no passphrase.
 2. Expect "No profile found" and a Start from Scratch button. The button opens the browser's own prompt for a passphrase.
+
+## Check 8: entry added after the worker was stopped (append-ack branch only)
+
+1. Load `http://localhost:8899/#/task-list` in Chromium and add an entry, as in check 1.
+2. Open `chrome://serviceworker-internals` in another tab and press Stop on the worker for `localhost:8899`. Leave the app tab open.
+3. Add an entry. It appears in the list at once.
+4. Expect `Reconnected to the service worker` in the console 5 s to 8 s later, then `SW RECEIVED 0xff 0x01 APPEND OP FROM CLIENT!`. The entry is in `minder-peerbit-cache`. No error.
+
+On the other branches the entry is shown and never stored.
+
+## Check 9: entry kept through an outage (append-ack branch only)
+
+1. In DevTools, on the app tab, run this so the page cannot see its service worker:
+
+   ```js
+   Object.defineProperty(navigator.serviceWorker, 'controller', { configurable: true, get: () => null });
+   navigator.serviceWorker.getRegistration = async () => ({ active: null });
+   ```
+
+2. Stop the worker as in check 8. While it is running, an append is acknowledged and nothing fails.
+3. Add an entry right away. It appears in the list at once.
+4. Expect `Reconnecting to the service worker failed` three times, then `Could not save 1 entry to the log. It is kept and will be retried.` In local storage, `CapacitorStorage.minder-pending-ops` holds the op and the program address.
+5. Reload the page. The entry is appended at startup, is in the list, and the pending record is gone.
