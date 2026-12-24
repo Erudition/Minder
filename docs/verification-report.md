@@ -23,7 +23,7 @@ This report replaces an earlier version that described tests which were never ru
 | Holder online, shared program empty | Error after 20 s | same | same |
 | No stored address, no URL parameter | "No profile found" screen | same | same |
 
-The idle timeout that drops entries (fourth row) is not fixed on any branch. Its design is an open decision; see the last section.
+The idle timeout that drops entries (fourth row) is fixed on a third branch, `fix/peerbit-append-ack-reconnect`, which is built on both branches below. Its results are in `sw-append-ack-and-reconnect.md`.
 
 ## Baseline: what `master` does
 
@@ -133,6 +133,20 @@ About 10 s of the 40 s is first-run setup in a fresh profile (keys, relay). The 
 
 A local merge of both branches was built and run once: Chromium recovered 1 entry through a cold start, and Firefox recovered 1, added another and recovered 2 through a second cold start. The merge was not pushed. The two branches touch different files.
 
+### `fix/peerbit-append-ack-reconnect` (37633555)
+
+Built on both branches above. Each append now waits for the service worker to broadcast it back. When that does not happen within 5 s, the page reconnects, reopens the program and sends the op again. A message through `navigator.serviceWorker.controller` every 20 s keeps the worker alive while the tab is visible, and ops that cannot be placed are saved to Preferences with their program address and reported.
+
+| Check | Result |
+|---|---|
+| Append 65 s to 69 s after load | Stored, worker never restarted. Both browsers. |
+| Worker idle-dead, then an append | Reconnected and resent about 8 s after typing, no error. Both browsers. |
+| Outage, then an append | Error reported, op saved with its program address. Chromium. |
+| Next append after the outage | Saved op sent first, then the new one. Chromium. |
+| Reload after an outage | Op sent at startup and shown. Chromium. |
+
+The seven checks and the four cases that could not be exercised are in `sw-append-ack-and-reconnect.md`.
+
 ## Not tested
 
 - RPC calls after the SW is gone. No UI path issues one after startup; the only `proxy` calls are closures inside `startElmApp`.
@@ -140,6 +154,7 @@ A local merge of both branches was built and run once: Chromium recovered 1 entr
 - The share-url branch through a real browser restart, and both branches together through one.
 - Whether 30 s is enough for slow discovery once the SW stays alive. Only two successful fetches were timed, about 5 s and about 22 s.
 - More than three entries in one program.
+- On the append-ack branch: a worker that rejects an append, a timed-out append that had landed, a real hidden tab, and a real browser restart.
 
 ## Open decisions
 
@@ -153,7 +168,7 @@ A message posted with `navigator.serviceWorker.controller.postMessage` does keep
 - **B. Recover on demand.** Treat the SW as disposable. Make the SW acknowledge each append, and when no acknowledgement comes within a few seconds, have the page reconnect, reopen the program and send the entry again. The cold-start branch makes reopening cheap because the log is restored from IndexedDB. This is the only option that can also show an error when an entry really is lost.
 - **C. Both.** A avoids most restarts. B covers sleep, throttling and whatever else stops the SW.
 
-The recorded requirement is that an entry must never be dropped without an error. Only B guarantees that. Decision: B first, then A. The design is in `sw-append-ack-and-reconnect.md` and awaits approval.
+The recorded requirement is that an entry must never be dropped without an error. Only B guarantees that. Decision: B first, then A, with the defaults. It is implemented on `fix/peerbit-append-ack-reconnect`. Results are in `sw-append-ack-and-reconnect.md`.
 
 ### An empty shared program
 
