@@ -40,6 +40,8 @@ After the cutoff the page's `postMessage` still succeeds, so later appends vanis
 
 When testing, keep holder and receiver actions in one script. The delay between two tool calls is longer than the idle timeout.
 
+`fix/peerbit-append-ack-reconnect` deals with this in the page. A message through `navigator.serviceWorker.controller` every 20 s keeps the worker alive while the tab is visible, and an append that is not acknowledged within 5 s makes the page reconnect and resend. The worker cannot be stopped from the browser automation, so the dead-channel cases were tested by replacing `ServiceWorker.prototype.postMessage` in the page to drop the keep-alive, then waiting.
+
 ### Frames for a closed channel are dropped without a log
 
 `CanonicalConnection.onMessage` returns when a frame's channel is missing or closed (`node_modules/@peerbit/canonical-transport/dist/src/index.js:191-194`).
@@ -68,7 +70,9 @@ The index starts empty after a cold start, so a receiver that joins gets only wh
 
 ### The page appends through a custom channel message
 
-The adapter sends each append as `[0xff, 0x01, ...payload]` (`www/minder-log-client-adapter.ts:80-86`). The SW appends it and broadcasts `[0xff, 0x02, ...payload]` to every open channel (`www/minder-log-host-module.ts:279-304`). Nothing acknowledges an append back to its sender, which is why a dropped one cannot be detected.
+The adapter sends each append as `[0xff, 0x01, ...payload]` (`www/minder-log-client-adapter.ts`). The SW appends it and broadcasts `[0xff, 0x02, ...payload]` to every open channel (`www/minder-log-host-module.ts`). On `master` nothing acknowledges an append back to its sender, which is why a dropped one cannot be detected.
+
+On `fix/peerbit-append-ack-reconnect` the sender's own broadcast is the acknowledgement, the worker answers a failed append with `[0xff, 0x04, ...message]`, and the adapter rejects an append that hears neither within `APPEND_ACK_TIMEOUT_MS` (5 s). Ops the page could not place are saved in Preferences under `minder-pending-ops` as `{ address, ops }`. Before a resend the log is read once, but only on a channel that is known to be fresh: on a dead channel that read is an RPC to the dead worker and hangs for the transport's 30 s timeout.
 
 ### Program address and passphrase
 
