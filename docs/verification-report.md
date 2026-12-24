@@ -177,3 +177,35 @@ The recorded requirement is that an entry must never be dropped without an error
 - **Drop the wait once the open resolved.** The fastest, but a broken replication would then look like an empty program, which is the silent blank the requirement forbids.
 
 Decision: keep the 20 s wait and the error. No change.
+
+## Two devices that both add entries offline
+
+Run later on 2026-12-24, on `37633555`, after the checks above. One machine, Firefox and Chromium on the same program, with about 20 entries accumulated during the day.
+
+"Offline" means the other side's service worker was asleep. The worker is the peer, so a sleeping worker is an unreachable device. It was produced by blocking the page's keep-alive message from inside the page and letting the browser idle the worker out.
+
+| Step | Result |
+|---|---|
+| Both pages reloaded and left open together for 15 s | Not one state afterwards: Chromium 18 entries, Firefox 16. |
+| Chromium added 2 while Firefox's worker slept. Then Firefox added 2 while Chromium's worker slept. | Clean split. Chromium had 4 entries Firefox lacked, Firefox had 2 that Chromium lacked. |
+| Both woken, watched for 2 minutes | Entry blocks moved both ways: Firefox 18 → 23, Chromium 22 → 24. Firefox's log had two heads. Neither list changed. |
+| Firefox: SW unregistered, page reloaded | `RECOVERED HEADS for ...: 23 entries from 2 persisted heads`. 22 entries in the list with all six markers. |
+| Chromium: page reopened | 22 entries, the same six markers, the same order as Firefox. |
+
+The merge is correct and durable. An open page does not show it until it is reloaded.
+
+Three more observations from the same session:
+
+- **No live update.** Both pages open and visible, both workers kept alive. Chromium added an entry. Firefox's page did not show it in the 40 s watched and its block count did not change. The page's sync handler fired twice in 224 s, both times at startup.
+- **A newcomer's sync stalled.** A fresh isolated Chromium context at the share URL was "Peerbit host ready" about 12 s after opening and received 8 entries. It stayed at 8 for 4 minutes while two live holders both logged it as a replicator. Its tab was visible throughout.
+- **Flapping between long-lived peers.** At times the two test peers did not log each other as replicators for minutes while each logged the newcomer. At other times they joined and left within a second. Firefox's worker reached replication event 763 without receiving Chromium's entry.
+
+The relays were not the cause. The bootstrap list (`https://bootstrap.peerbit.org/bootstrap-5.env`) loaded, and both relay nodes it names accepted a TLS connection on port 4003 from this machine.
+
+Not established:
+
+- Whether the fix branches contribute. The churn was also seen on `master`, but `recoverHeadHashes` reloads the base log's index under a live SharedLog, and this scenario was not compared against `master`.
+- Whether fresh identities behave the same. These two had been restarted dozens of times during the day.
+- Whether the page's sync handler can carry remote entries. The proxy forwards `replicator:join`, `replicator:leave`, `replicator:mature` and `replication:change`, and the page re-reads the log on each. In this run almost none reached the page.
+
+**Answer to "is sync between browsers and devices reliable": no.** With the branches merged, nothing found was lost and divergent histories merge. But devices that are both open do not converge on screen without a reload, and a newcomer with a 23-entry history did not finish syncing.
