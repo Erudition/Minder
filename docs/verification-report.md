@@ -1,25 +1,31 @@
 # Verification report: Peerbit persistence and URL sharing
 
-Run on 2026-12-24 against `master` at `a4a3d6a3`. The app was built with `pnpm run build` and served as static files from `dist/` on `127.0.0.1:8899`. Two browsers ran on one machine: Firefox 149 headless (firefox-devtools-mcp) and Chromium 141 in a headed window with a fresh profile (chrome-devtools-mcp).
+Run on 2026-12-24. Three builds were tested: `master` at `a4a3d6a3` (the baseline), `fix/peerbit-cold-start-recovery` at `11337fd7`, and `fix/peerbit-share-url` at `4bdbab01`. The two fix branches were also built together once from a local merge that was not pushed.
 
-This report replaces the earlier version of this file and the "Bug A" and "Bug B" sections of `peerbit-canonical.md`. Those described tests that were never run.
+Each build ran with `pnpm run build` and was served as static files from `dist/` on `127.0.0.1:8899`. Two browsers ran on one machine: Firefox 149 headless (firefox-devtools-mcp) and Chromium 141 in a headed window (chrome-devtools-mcp).
 
-Service worker console lines reach the page as `[SW:log]`, `[SW:warn]` and `[SW:error]`. Every result below comes from the page console plus direct reads of IndexedDB.
+Service worker console lines reach the page as `[SW:log]`, `[SW:warn]` and `[SW:error]`. Every result below comes from the page console plus direct reads of IndexedDB. A cold start means unregistering the service worker and reloading, which starts a fresh SW instance. "Real restart" means killing the Chromium process and relaunching it on the same profile.
 
-## Results
+This report replaces an earlier version that described tests which were never run.
 
-| # | Scenario | Result |
-|---|---|---|
-| 1 | Add an entry while the SW is live | Appended, broadcast back, head hash saved. |
-| 2 | Cold start after adding an entry (unregister SW, reload) | Entry gone. Recovery fails. |
-| 3 | Add an entry about 45 s after the SW's last activity | Shown in the page, never appended. Firefox and Chromium. |
-| 4 | Fresh browser opens `?program=<addr>`, holder online | Entry arrives. Both directions. |
-| 5 | Fresh browser opens `?program=<addr>`, nobody serving it | "Opening MinderLog" for at least 103 s, no error. |
-| 6 | Fresh browser opens `?program=` with a malformed address | Same as 5. |
-| 7 | Browser with a stored profile opens `?program=<addr>` | Opens its own stored program and ignores the URL. |
-| 8 | No stored address, no URL parameter | "No profile found" screen with a Start from Scratch button. |
+## Summary
 
-## Defects
+| Scenario | `master` | cold-start branch | share-url branch |
+|---|---|---|---|
+| Add an entry while the SW is live | Reaches the log, head hash saved | same | same |
+| Cold start after adding entries | Entries lost | **Entries recovered** | lost |
+| Real Chromium restart after adding entries | Entries lost | **Entries recovered** | not run |
+| Add an entry 33 s or more after the page became ready | Dropped without an error | dropped | dropped |
+| Fresh browser, share URL, holder online | Entry arrives | not run | **Entry arrives**, 9 s observed |
+| Fresh browser, share URL, nobody serving it | "Opening MinderLog" for 103 s+ | not run | **Error at about 40 s** |
+| Fresh browser, share URL with a malformed address | same | not run | **Error at about 40 s** |
+| Browser with a stored profile opens a share URL | Opens its own program | not run | **Opens the shared program** |
+| Holder online, shared program empty | Error after 20 s | same | same |
+| No stored address, no URL parameter | "No profile found" screen | same | same |
+
+The idle timeout that drops entries (fourth row) is not fixed on any branch. Its design is an open decision; see the last section.
+
+## Baseline: what `master` does
 
 ### 1. Recovery reads the wrong store
 
@@ -31,7 +37,7 @@ After a cold start the holder reopens its program and shows an empty list:
 RELOAD: PROXY LOG TOARRAY LENGTH: 0
 ```
 
-The entry was on disk the whole time. IndexedDB after two appended entries:
+The entry was on disk. IndexedDB after two appended entries:
 
 | Database | Records | Content |
 |---|---|---|
@@ -39,76 +45,116 @@ The entry was on disk the whole time. IndexedDB after two appended entries:
 | `level-js-minder-peerbit-cache` | 2 | one entry each, 438 bytes |
 | `level-js-minder-peerbit-heads` | 1 | latest head hash as JSON |
 
-The cache keys end in the entry hash: `!4CAgVUvWgTg0JpUCGBfoOuEFmJYPKNX29DqiWGZxJBc=!!blocks!zb2rhaJqYZNiuCUdJPazccU4XTghCkaW5aVziZsfM23KxfjEj`.
+The cache keys end in the entry hash: `!4CAgVUvWgTg0JpUCGBfoOuEFmJYPKNX29DqiWGZxJBc=!!blocks!zb2rhaJqYZNiuCUdJPazccU4XTghCkaW5aVziZsfM23KxfjEj`. The prefix is `sha256Base64(log.id)`, the name SharedLog gives its storage sublevel, and `blocks` is the sublevel it keeps entries in (`@peerbit/shared-log` `dist/src/index.js:132,142,10531`).
 
-`recoverHeadHashes` resolves the hash through `peer.services.blocks` (`www/minder-log-host-module.ts:52-56`). That is the `minder-peerbit-blocks` store (`www/sw.ts:54`, `peerbit/dist/src/peer.js:336-337`), which only receives the program block written by `program.save()`. Log entries go through `peer.storage`, the `minder-peerbit-cache` store (`www/sw.ts:53`, `peer.js:141`).
+`recoverHeadHashes` resolved the hash through `peer.services.blocks` (`www/minder-log-host-module.ts:52-56`), the `minder-peerbit-blocks` store, which only receives the program block written by `program.save()`.
 
-A fix should resolve entries from the log's own storage. I did not confirm which object holds the `!!blocks!` sublevel; the base log's `_storage` is the likely one.
+### 2. A failed recovery erased the saved head hash
 
-### 2. A failed recovery erases the saved head hash
+`acquireProgram` called `persistHeadHashes` right after `recoverHeadHashes` (`:148-149`). With the index still empty, the saved hash was replaced with `[]`. The entry stayed in the cache store with nothing pointing at it. This happened on every cold start before the fix, so none of the test programs created earlier in the day could be recovered afterwards.
 
-`acquireProgram` calls `persistHeadHashes` right after `recoverHeadHashes` (`www/minder-log-host-module.ts:148-149`). When recovery fails the current heads are empty, so the saved hash is replaced with `[]`:
+### 3. The browser stops the SW when idle, and later entries are dropped
 
-```
-[SW:error] recoverHeadHashes: failed to resolve block zb2rhaNJNyFc76LJHNhCtJCWQcwpX66s5T3sFuSAJBryoeHQi ...
-[SW:log] PERSISTED HEADS for zb2rhnjHVS9ptgKVFXfEzNWrHXv457uYXf7NgDhH7yXoLdSX9: 0 heads
-```
+Measured with a same-page control in both browsers. Appends were made at intervals after the page became ready, and "alive" means the entry reached the cache store.
 
-The heads store then reads `[]`. The entry block stays in the cache store with nothing pointing at it. The persist should be skipped when heads are empty and recovery did not restore anything.
+| Append at | Chromium | Firefox |
+|---|---|---|
+| +0 s | alive | alive |
+| +11 to +12 s | alive | alive |
+| +22 to +24 s | alive | alive |
+| +33 to +36 s | gone | gone |
 
-### 3. Entries added after the SW idles out are dropped
+Appends are messages on the page's port, so port traffic does not extend the SW's life. After the cutoff the page still shows the entry, `postMessage` succeeds, and nothing is stored or synced. On the next connect the SW logs `SW: Creating PeerbitCanonicalRuntime...` again, a line that runs once per SW instance (`www/sw.ts:72-74`).
 
-The browser terminates the service worker after a period without activity. The page keeps its message port, and `postMessage` succeeds, but nothing receives.
+This also limits share links: a holder tab serves a link only for about 30 s after it loads. One run in which the holder had been idle for 22 s timed out; the same steps with the holder loaded 2 s earlier succeeded in 9 s.
 
-Same page, same channel, Firefox:
+### 4. A stored profile ignored `?program=`
 
-- Append within a second of load: `SW RECEIVED 0xff 0x01 APPEND OP FROM CLIENT!`, then `PERSISTED HEADS ... 1 heads`.
-- Wait 40 s, append again: the page prints `REPLICATOR OUT RECEIVED` and `APPEND TARGET IS`, the entry appears in the UI, and `cache` and `heads` are unchanged.
+`www/index.ts:146-151` used the URL parameter only when no address was stored. A Firefox profile that already had a program opened `?program=<other>` and logged `storedProgramAddress is: <own address>` and `Opening stored address: <own address>`.
 
-Chromium behaves the same when the append comes 46 s after the SW's last activity.
+### 5. A share URL with nobody serving it never errored
 
-That the SW had been restarted is visible on the next connect, which logs `SW: Creating PeerbitCanonicalRuntime...` again. That line runs once per SW instance (`www/sw.ts:72-74`).
+`peer.open(storedProgramAddress)` (`www/index.ts:262`) passed no timeout. Two fresh isolated Chromium contexts, one with a valid address nobody served and one with `zb2rhfakefakefakefakefakefakefakefakefakefakefake`, sat on "Opening MinderLog" for 103 s. The 20 s wait at `:311` starts only after the open resolves.
 
-The SW was alive at 12 s (a diagnostic timer fired) and gone by about 45 s. I did not measure the exact timeout.
+Passing `timeout` to `peer.open` does not bound the open. In `@peerbit/blocks` `dist/src/remote.js`, `_readFromPeers` installs its 30 s timer only after `await this.resolveRemoteProviders(...)`, and that is where the call waits when nobody serves the program.
 
-### 4. A stored profile ignores `?program=`
+### 6. An empty shared program reads as "not found"
 
-```ts
-const urlProgramAddress = new URLSearchParams(window.location.search).get('program');
-if (!storedProgramAddress && urlProgramAddress) { ... programAddressFromUrl = true; }
-```
+A holder was online with a program that had no entries. The receiver opened it, waited 20 s (`URL-SHARE: waiting for replicated data, entries: 0`), then showed "Could not open shared program ... could not be loaded from the other browser. Is it online?". The program existed and its holder was online.
 
-(`www/index.ts:146-151`.) A Firefox profile that already had program #1 opened `?program=<#2>` and logged `storedProgramAddress is: <#1>` and `Opening stored address: <#1>`. It rendered an empty list, because of defect 1, with no wait and no error. After the stored address was removed the same URL worked.
+The next load without the URL parameter opened the same address with no wait and showed a blank list, because the receiver had stored the address before the wait (`www/index.ts:297`).
 
-### 5. A share URL with the holder offline never errors
+### 7. A restarted holder serves only what was added since the restart
 
-`peer.open(storedProgramAddress)` at `www/index.ts:262` passes no options. The client's `loadProgram` sends a timeout only when the caller gives one (`@peerbit/canonical-client/dist/src/client.js:569-570`), so the host runs `blocks.get(address, { remote: { timeout: undefined } })` (`@peerbit/canonical-host/dist/src/index.js:176-178`) and waits.
+This follows from defect 1. After a cold start the holder's index is empty, so a receiver that joins gets only the entries appended after the restart. Seen twice: a receiver got 3 of 3 fresh entries and none of the older ones, and later got 1 of 2.
 
-Two fresh isolated Chromium contexts, one with a valid address nobody served and one with `zb2rhfakefakefakefakefakefakefakefakefakefakefake`, both sat on "Opening MinderLog" for 103 s. The last console line in each was `RELOAD DEBUG: Opening stored address: ...`. The 20 s wait at `www/index.ts:311` starts only after the open resolves, so it never ran.
+### What did not reproduce
 
-With the holder online the same step took about 22 s once (Firefox receiving from Chromium) and under a few seconds another time.
+Cross-browser sync works on `master` while both sides are live, in both directions. An August note described endless churn with no data arriving. In those sessions the holder's SW had restarted and lost its index, so it had no entry to send. That is an inference from the old logs.
 
-## What this changes from earlier notes
+## Fix branches
 
-- Cross-browser sync works on this build. The August note about endless churn with no data arriving did not reproduce. In those sessions the holder's SW had restarted and lost its index, so it had no entry to send. That is an inference from the old logs, not something re-run.
-- Only the program block is in the blocks store. The earlier statement that "blocks persist in `minder-peerbit-blocks`" came from `reuse-open RESOLVED`, which shows the program block was found and nothing more.
-- The client-side 20 s wait cannot help when the holder is offline.
-- The claims that headless Firefox could not load the app and that Chromium was unstable were wrong. Both came from how the test was run. See `peerbit-learnings.md`.
+### `fix/peerbit-cold-start-recovery` (11337fd7)
+
+Changes `www/minder-log-host-module.ts`:
+
+- `recoverHeadHashes` resolves each hash from the base log's own storage, `lower._storage`.
+- `persistHeadHashes` returns early when there are no heads, so a failed recovery leaves the saved hashes in place.
+
+| Check | Result |
+|---|---|
+| Chromium: add 3 entries, cold start | `RECOVERED HEADS for zb2rhbdhCA...: 3 entries from 2 persisted heads`, `TOARRAY LENGTH: 3`, all 3 on the page |
+| Chromium: real restart after that | same line, all 3 on the page |
+| Firefox: add 2, cold start | `RECOVERED HEADS ...: 2 entries from 1 persisted heads`, both on the page |
+| Firefox: add 1 more, cold start | `RECOVERED HEADS ...: 3 entries from 1 persisted heads`, all 3 on the page |
+
+The entry count on a real restart was briefly 0 on the first poll and 3 on the next, about 4 s later. The initial entries are sent to Elm 100 ms after it starts (`www/index.ts`, `SENDING INITIAL STORED OPS TO ELM`), so a short empty render is existing behaviour.
+
+The list of persisted heads sometimes contains an ancestor next to the current head ("2 persisted heads" for a 3-entry chain). Recovery loads both and the index comes out right. I did not find which event saves the ancestor.
+
+### `fix/peerbit-share-url` (4bdbab01)
+
+Changes `www/index.ts`:
+
+- A `?program=` address takes precedence over a stored one.
+- For a share URL the whole `peer.open` is bounded on the page with a 30 s timeout (`withTimeout`), and the existing catch shows "Could not open shared program". The `timeout` option is still passed to `peer.open`.
+
+| Check | Result |
+|---|---|
+| Fresh context, valid address, nobody serving | Error screen at +40 s; console `Error: Timed out opening shared program ...` |
+| Fresh context, malformed address | Error screen; same console line |
+| Firefox with a stored address opens `?program=<other>` | `Using program address from URL param`, opens the shared program |
+| Same, holder loaded 2 s earlier | Shared program open with its entry 9 s after the receiver reloaded |
+| Same, holder idle for 22 s | Timed out. This is the idle cutoff in defect 3, not the timeout value |
+
+About 10 s of the 40 s is first-run setup in a fresh profile (keys, relay). The bound itself is 30 s, chosen over the slowest successful fetch observed (about 22 s).
+
+### Together
+
+A local merge of both branches was built and run once: Chromium recovered 1 entry through a cold start, and Firefox recovered 1, added another and recovered 2 through a second cold start. The merge was not pushed. The two branches touch different files.
 
 ## Not tested
 
-- A real browser restart. The cold start was simulated by unregistering the SW and reloading.
-- The exact idle timeout that ends the SW.
-- RPC calls such as `toArray` after the SW is gone.
-- The case where the open succeeds, no entry arrives, and the 20 s wait expires. The receiver stores the shared address before that wait (`www/index.ts:297`), so a later load without the parameter would open it with no wait. Read from the code, not observed.
-- More than one entry per program, and machines on different networks.
+- RPC calls after the SW is gone. No UI path issues one after startup; the only `proxy` calls are closures inside `startElmApp`.
+- Machines on different networks. Both browsers ran on one machine.
+- The share-url branch through a real browser restart, and both branches together through one.
+- Whether 30 s is enough for slow discovery once the SW stays alive. Only two successful fetches were timed, about 5 s and about 22 s.
+- More than three entries in one program.
 
-## Proposed fixes
+## Open decisions
 
-None of these are applied.
+### The idle SW (defect 3)
 
-1. In `recoverHeadHashes`, resolve entries from the log's storage.
-2. Do not overwrite saved heads with an empty list.
-3. Bound `peer.open(address)` for share URLs with a timeout, show "Could not open shared program" when it expires, and reject malformed addresses before opening.
-4. Let `?program=` take precedence over the stored address, or ask which one to open, and apply the empty-data check to any supplied address.
-5. Keep the SW alive while a page holds a channel, or detect the dead channel and tell the user.
+Any fix has to work with two facts measured above: the browser stops the SW about 30 s after the page connects, and messages on the page's port do not change that. The client's built-in `startKeepAlive` (`@peerbit/canonical-client` `dist/src/client.js:623`) pings over that port, so it would not help.
+
+- **A. Keep the SW alive with a functional event.** The page posts a message on `navigator.serviceWorker.controller` every 20 s or so while it is open. That is the kind of message that starts the SW, so it should reset the idle timer. Not measured. Timers are throttled in hidden tabs, and the SW can still be stopped when the machine sleeps.
+- **B. Recover on demand.** Treat the SW as disposable. Make the SW acknowledge each append, and when no acknowledgement comes within a few seconds, have the page reconnect, reopen the program and send the entry again. The cold-start branch makes reopening cheap because the log is restored from IndexedDB. This is the only option that can also show an error when an entry really is lost.
+- **C. Both.** A avoids most restarts. B covers sleep, throttling and whatever else stops the SW.
+
+The recorded requirement is that an entry must never be dropped without an error. Only B guarantees that, so I would start with B's acknowledgement and add A afterwards.
+
+### An empty shared program
+
+- **Keep the 20 s wait.** An empty program shows "could not be loaded". Simple, and never shows a blank list, but it is a false error for a profile that was shared before anything was added.
+- **Show an empty-program screen.** When the open resolved and a replicator has joined, say "This program has no entries yet" instead of an error. Needs a way to tell "joined but empty" from "still syncing".
+- **Drop the wait once the open resolved.** The fastest, but a broken replication would then look like an empty program, which is the silent blank the requirement forbids.
