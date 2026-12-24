@@ -259,7 +259,9 @@ The entry index therefore starts empty after a cold start, whether from a browse
 
 `www/minder-log-host-module.ts` saves head hashes to `minder-peerbit-heads` on every `replication:change`, which a local append fires. `recoverHeadHashes` then tries to rebuild the index on the next open. It resolves each hash through `peer.services.blocks` (`:52-56`), the `minder-peerbit-blocks` store, which only holds the program block. Entries are written by `peer.storage` to `minder-peerbit-cache`, under keys ending in `!!blocks!<hash>`. The lookup fails, and the `persistHeadHashes` call that follows (`:148-149`) overwrites the saved hash with `[]`.
 
-A task added before a cold start is gone afterwards. Measured on 2026-12-24; see `verification-report.md`, defects 1 and 2.
+A task added before a cold start is gone afterwards on `master`. Measured on 2026-12-24; see `verification-report.md`, defects 1 and 2.
+
+`fix/peerbit-cold-start-recovery` changes both points. `recoverHeadHashes` reads each entry from the log's own storage, and `persistHeadHashes` leaves the saved hashes alone while the index is empty. On that branch, entries survived a simulated cold start in both browsers and a real Chromium restart.
 
 ## URL sharing with `?program=`
 
@@ -267,15 +269,16 @@ A task added before a cold start is gone afterwards. Measured on 2026-12-24; see
 - With the holder online, a fresh browser receives the program and its entries. Measured in both directions between Firefox and Chromium.
 - With nobody serving the address, `peer.open(storedProgramAddress)` (`:262`) never resolves, because it is given no timeout. The page stays on "Opening MinderLog" with no error. The 20 s wait at `:311` starts only after the open resolves.
 - A share URL opens in reuse-only mode. The adapter sends the 32-byte payload (`www/minder-log-client-adapter.ts:36`), and the host throws instead of creating a program when reuse fails.
+- `fix/peerbit-share-url` makes the URL parameter take precedence over a stored address and bounds the open on the page with a 30 s timeout. On that branch a share URL that nobody serves ends on "Could not open shared program" after about 40 s in a fresh profile.
 
 ## Service worker idle termination
 
-The browser stops the SW after a period without activity. It was alive at 12 s and gone by about 45 s. The page keeps sending on a port nobody holds, so an entry added after that appears in the page and is never appended or stored.
+The browser stops the SW after a period without activity. Measured from the moment the page became ready, it was alive at 22 to 24 s and gone by 33 to 36 s, in both browsers. Messages on the page's port do not extend that. The page keeps sending on a port nobody holds, so an entry added after that appears in the page and is never appended or stored. No branch fixes this yet. The options are in `verification-report.md`.
 
 ## Peerbit details
 
 - Program block: `minder-peerbit-blocks`. Entries: `minder-peerbit-cache`. Both are IndexedDB stores created in `www/sw.ts:52-55`.
-- `peer.open(address)` from the page has no timeout unless the caller passes `timeoutMs`.
+- `peer.open(address)` from the page can wait forever. Passing `timeoutMs` does not bound it, because the remote read's timer starts only after provider resolution. The page has to time out around the open.
 - The channel drops frames for a closed channel without logging (`node_modules/@peerbit/canonical-transport/dist/src/index.js:191-194`).
 - `@peerbit/log` must be a direct dependency for the app to import it under pnpm.
 - From source, not exercised: `log.load({ reset: true, heads })` needs `Entry` objects, because it prunes with `opts.heads.map(x => x.hash)`.
