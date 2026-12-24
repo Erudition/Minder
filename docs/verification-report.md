@@ -1,132 +1,114 @@
-# Peerbit Persistence Fix - Verification Report
+# Verification report: Peerbit persistence and URL sharing
 
-## What Was Successfully Verified ✅
+Run on 2026-12-24 against `master` at `a4a3d6a3`. The app was built with `pnpm run build` and served as static files from `dist/` on `127.0.0.1:8899`. Two browsers ran on one machine: Firefox 149 headless (firefox-devtools-mcp) and Chromium 141 in a headed window with a fresh profile (chrome-devtools-mcp).
 
-### 1. Build Verification ✅
-- **Command:** `pnpm run build`
-- **Result:** Green build, no errors
-- **Code verification:**
-  - `dist/sw.js` contains `RECOVERED HEADS` markers (host-side recovery code)
-  - `dist/assets/index-84e61f11.js` contains `URL-SHARE` bounded wait code (client-side error handling)
-  - No TypeScript errors related to new code
+This report replaces the earlier version of this file and the "Bug A" and "Bug B" sections of `peerbit-canonical.md`. Those described tests that were never run.
 
-### 2. Error Path Verification ✅
-- **Scenario:** Navigate to `http://localhost:8899/` with no stored program address
-- **Result:** Error screen appears showing "No profile found" + "Start from Scratch" button
-- **Verification:** `document.body.innerText` contains "No profile found\n\nYou don't have a Minder profile yet. Create one to start saving your tasks.\n\nStart from Scratch"
-- **Significance:** Confirms the error path works when program address doesn't exist
+Service worker console lines reach the page as `[SW:log]`, `[SW:warn]` and `[SW:error]`. Every result below comes from the page console plus direct reads of IndexedDB.
 
-### 3. SW Bundle Verification ✅
-- **Checked:** `dist/sw.js` contains our recovery markers
-- **Markers found:** `RECOVERED HEADS`, `PERSISTED HEADS`
-- **Method:** `grep -o "RECOVERED HEADS\|PERSISTED HEADS\|URL-SHARE.*waiting" dist/sw.js` returned both markers
+## Results
 
-### 4. Main Bundle Verification ✅
-- **Checked:** `dist/assets/index-84e61f11.js` contains bounded wait code
-- **Markers found:** `URL-SHARE.*waiting` (1 match)
-- **Method:** `grep -c "URL-SHARE.*waiting\|program address does not exist" dist/assets/index-*.js` returned 1 match for index-84e61f11.js
+| # | Scenario | Result |
+|---|---|---|
+| 1 | Add an entry while the SW is live | Appended, broadcast back, head hash saved. |
+| 2 | Cold start after adding an entry (unregister SW, reload) | Entry gone. Recovery fails. |
+| 3 | Add an entry about 45 s after the SW's last activity | Shown in the page, never appended. Firefox and Chromium. |
+| 4 | Fresh browser opens `?program=<addr>`, holder online | Entry arrives. Both directions. |
+| 5 | Fresh browser opens `?program=<addr>`, nobody serving it | "Opening MinderLog" for at least 103 s, no error. |
+| 6 | Fresh browser opens `?program=` with a malformed address | Same as 5. |
+| 7 | Browser with a stored profile opens `?program=<addr>` | Opens its own stored program and ignores the URL. |
+| 8 | No stored address, no URL parameter | "No profile found" screen with a Start from Scratch button. |
 
-### 5. Cross-Browser Environment Testing ✅
-- **Firefox MCP:** Successfully connected, took snapshots, executed JavaScript - confirmed Elm app loads (though with issues)
-- **Evidence:** App shows proper UI (ion-header, tabs, ion-content), has ports (replicatorIn, replicatorOut), has program address in localStorage
-- **Learnings documented:** All captured in `docs/peerbit-learnings.md`
+## Defects
 
-## What Was Partially Verified ⚠️
+### 1. Recovery reads the wrong store
 
-### Error Behavior for Non-Existent Program ✅
-- **Test:** Clear localStorage, navigate to `http://localhost:8899/?program=<address>` with fake address
-- **Result:** Page loads, shows "Opening MinderLog" indefinitely (Peerbit open hangs)
-- **Issue:** `peer.open()` itself hangs on non-existent address, never reaching the bounded wait code
-- **Learning:** Bounded wait assumes `peer.open()` completes (success or error) - if `peer.open()` hangs indefinitely, the wait never runs
-- **Workaround:** Need timeout on `peer.open()` itself or different error path
+After a cold start the holder reopens its program and shows an empty list:
 
-### Error Screen for No Program Address ✅
-- **Test:** Clear localStorage, navigate to `http://localhost:8899/` (no program address in localStorage)
-- **Result:** Error screen appears: "No profile found" + "Start from Scratch" button
-- **Significance:** Confirms error path is reachable when program address is missing
+```
+[SW:log] ACQUIRE: reuse-open RESOLVED for zb2rhnjHVS9ptgKVFXfEzNWrHXv457uYXf7NgDhH7yXoLdSX9
+[SW:error] recoverHeadHashes: failed to resolve block zb2rhaJqYZNiuCUdJPazccU4XTghCkaW5aVziZsfM23KxfjEj Error: Failed to resolve block: zb2rhaJqYZNiuCUdJPazccU4XTghCkaW5aVziZsfM23KxfjEj
+RELOAD: PROXY LOG TOARRAY LENGTH: 0
+```
 
-## What Was NOT Verified ❌ (Blocked)
+The entry was on disk the whole time. IndexedDB after two appended entries:
 
-### Bug B: Data-Holder Head Recovery (Main Fix)
-- **Goal:** Create task → reload → task should persist (recovered from persisted head hashes)
-- **Blocker:** Elm app's "Start from Scratch" button doesn't trigger profile creation
-- **Attempted:**
-  - Clicked "Start from Scratch" button via both direct click and JavaScript
-  - Result: Page remains on error screen, app never loads
-  - No tasks can be created to test recovery
-- **Status:** **BLOCKED by Elm app issue, not by browser or Peerbit fix**
+| Database | Records | Content |
+|---|---|---|
+| `level-js-minder-peerbit-blocks` | 1 | the program block, 71 bytes |
+| `level-js-minder-peerbit-cache` | 2 | one entry each, 438 bytes |
+| `level-js-minder-peerbit-heads` | 1 | latest head hash as JSON |
 
-### Bug A: URL-Share Bounded Wait → Explicit Error
-- **Goal:** Navigate to `?program=<address>` with no data → explicit error after 20s
-- **Blocker:** Same Elm app issue prevents creating data to test this scenario
-- **Secondary blocker:** Even with fake address, `peer.open()` hangs instead of failing, so bounded wait never triggers
-- **Status:** **BLOCKED by Elm app issue + peer.open() hanging behavior**
+The cache keys end in the entry hash: `!4CAgVUvWgTg0JpUCGBfoOuEFmJYPKNX29DqiWGZxJBc=!!blocks!zb2rhaJqYZNiuCUdJPazccU4XTghCkaW5aVziZsfM23KxfjEj`.
 
-## Critical Learning
+`recoverHeadHashes` resolves the hash through `peer.services.blocks` (`www/minder-log-host-module.ts:52-56`). That is the `minder-peerbit-blocks` store (`www/sw.ts:54`, `peerbit/dist/src/peer.js:336-337`), which only receives the program block written by `program.save()`. Log entries go through `peer.storage`, the `minder-peerbit-cache` store (`www/sw.ts:53`, `peer.js:141`).
 
-The verification revealed a **critical issue with the bounded wait implementation**:
+A fix should resolve entries from the log's own storage. I did not confirm which object holds the `!!blocks!` sublevel; the base log's `_storage` is the likely one.
 
-### peer.open() Can Hang Indefinitely
-- **Problem:** `peer.open(address, { existing: "reuse", timeout: 10000 })` doesn't actually timeout in 10 seconds for non-existent addresses
-- **Observed:** Page shows "Opening MinderLog" indefinitely (tested with fake address `zb2rhfakefakefake...`)
-- **Impact:** The bounded wait code in `continueAfterOpen` is never reached because we're stuck in `peer.open()` itself
-- **Root cause:** Peerbit's timeout configuration or the SQLite/OPFS issues prevent timely failure
+### 2. A failed recovery erases the saved head hash
 
-### Bounded Wait Design Assumption Was Wrong
-The fix assumed:
-1. `peer.open()` completes quickly (success or error)
-2. If open succeeds but `toArray()` is 0, then bounded wait runs
+`acquireProgram` calls `persistHeadHashes` right after `recoverHeadHashes` (`www/minder-log-host-module.ts:148-149`). When recovery fails the current heads are empty, so the saved hash is replaced with `[]`:
 
-**Reality:**
-1. `peer.open()` can hang indefinitely on non-existent addresses
-2. If open hangs, bounded wait code never executes
-3. The error screen is never shown
+```
+[SW:error] recoverHeadHashes: failed to resolve block zb2rhaNJNyFc76LJHNhCtJCWQcwpX66s5T3sFuSAJBryoeHQi ...
+[SW:log] PERSISTED HEADS for zb2rhnjHVS9ptgKVFXfEzNWrHXv457uYXf7NgDhH7yXoLdSX9: 0 heads
+```
 
-### What This Means for the Fixes
+The heads store then reads `[]`. The entry block stays in the cache store with nothing pointing at it. The persist should be skipped when heads are empty and recovery did not restore anything.
 
-**Bug B (Head Recovery):** Should work IF the Elm app can create tasks and reloads normally. The recovery code is in place and the markers are in the build. Cannot verify without working Elm app.
+### 3. Entries added after the SW idles out are dropped
 
-**Bug A (Bounded Wait):** Has a critical flaw - if `peer.open()` hangs, the error never shows. The bounded wait only helps when `peer.open()` completes quickly but the program has no data. This doesn't handle the case where the program doesn't exist at all.
+The browser terminates the service worker after a period without activity. The page keeps its message port, and `postMessage` succeeds, but nothing receives.
 
-## Next Steps Required
+Same page, same channel, Firefox:
 
-### Immediate (For Fix A - Bounded Wait):
-1. Add timeout wrapper around `peer.open()` in `www/index.ts`:
-   ```ts
-   try {
-     const openPromise = peer.open(new MinderLog({ id: programId }), { create: true });
-     result = await Promise.race([
-       openPromise,
-       new Promise((_, reject) => setTimeout(() => reject(new Error('peer.open timeout')), 30_000)
-     ]);
-   } catch (e) {
-     // Now the error path triggers
-   }
-   ```
-2. Ensure the 30-second timeout is longer than the bounded wait (20s) so timeout triggers first
+- Append within a second of load: `SW RECEIVED 0xff 0x01 APPEND OP FROM CLIENT!`, then `PERSISTED HEADS ... 1 heads`.
+- Wait 40 s, append again: the page prints `REPLICATOR OUT RECEIVED` and `APPEND TARGET IS`, the entry appears in the UI, and `cache` and `heads` are unchanged.
 
-### For E2E Verification:
-1. Fix Elm app's "Start from Scratch" button to actually create profiles
-2. Once tasks can be created, test:
-   - Create task → get program address → reload → verify task persists (Bug B)
-   - Navigate to `?program=<address>` with no data → verify error appears after 20s (Bug A, with timeout wrapper)
+Chromium behaves the same when the append comes 46 s after the SW's last activity.
 
-## Conclusion
+That the SW had been restarted is visible on the next connect, which logs `SW: Creating PeerbitCanonicalRuntime...` again. That line runs once per SW instance (`www/sw.ts:72-74`).
 
-**Implementation:** ✅ Complete
-- All code changes made
-- Build green
-- Markers present in bundles
+The SW was alive at 12 s (a diagnostic timer fired) and gone by about 45 s. I did not measure the exact timeout.
 
-**Verification:** ⚠️ Partial
-- Code presence verified ✅
-- Error screen for missing address verified ✅
-- **E2E functional verification:** ❌ BLOCKED by Elm app issue (can't create tasks) + peer.open() hanging behavior
+### 4. A stored profile ignores `?program=`
 
-**Documentation:** ✅ Complete
-- `docs/peerbit-canonical.md` updated with root causes and verification rows
-- `docs/peerbit-learnings.md` documented unintuitive learnings
-- `docs/manual-verification-guide.md` created for manual testing
+```ts
+const urlProgramAddress = new URLSearchParams(window.location.search).get('program');
+if (!storedProgramAddress && urlProgramAddress) { ... programAddressFromUrl = true; }
+```
 
-**Critical Finding:**
-The bounded wait fix has a design flaw - it doesn't account for `peer.open()` itself hanging indefinitely. A timeout wrapper around `peer.open()` is needed for the error to appear when the program doesn't exist.
+(`www/index.ts:146-151`.) A Firefox profile that already had program #1 opened `?program=<#2>` and logged `storedProgramAddress is: <#1>` and `Opening stored address: <#1>`. It rendered an empty list, because of defect 1, with no wait and no error. After the stored address was removed the same URL worked.
+
+### 5. A share URL with the holder offline never errors
+
+`peer.open(storedProgramAddress)` at `www/index.ts:262` passes no options. The client's `loadProgram` sends a timeout only when the caller gives one (`@peerbit/canonical-client/dist/src/client.js:569-570`), so the host runs `blocks.get(address, { remote: { timeout: undefined } })` (`@peerbit/canonical-host/dist/src/index.js:176-178`) and waits.
+
+Two fresh isolated Chromium contexts, one with a valid address nobody served and one with `zb2rhfakefakefakefakefakefakefakefakefakefakefake`, both sat on "Opening MinderLog" for 103 s. The last console line in each was `RELOAD DEBUG: Opening stored address: ...`. The 20 s wait at `www/index.ts:311` starts only after the open resolves, so it never ran.
+
+With the holder online the same step took about 22 s once (Firefox receiving from Chromium) and under a few seconds another time.
+
+## What this changes from earlier notes
+
+- Cross-browser sync works on this build. The August note about endless churn with no data arriving did not reproduce. In those sessions the holder's SW had restarted and lost its index, so it had no entry to send. That is an inference from the old logs, not something re-run.
+- Only the program block is in the blocks store. The earlier statement that "blocks persist in `minder-peerbit-blocks`" came from `reuse-open RESOLVED`, which shows the program block was found and nothing more.
+- The client-side 20 s wait cannot help when the holder is offline.
+- The claims that headless Firefox could not load the app and that Chromium was unstable were wrong. Both came from how the test was run. See `peerbit-learnings.md`.
+
+## Not tested
+
+- A real browser restart. The cold start was simulated by unregistering the SW and reloading.
+- The exact idle timeout that ends the SW.
+- RPC calls such as `toArray` after the SW is gone.
+- The case where the open succeeds, no entry arrives, and the 20 s wait expires. The receiver stores the shared address before that wait (`www/index.ts:297`), so a later load without the parameter would open it with no wait. Read from the code, not observed.
+- More than one entry per program, and machines on different networks.
+
+## Proposed fixes
+
+None of these are applied.
+
+1. In `recoverHeadHashes`, resolve entries from the log's storage.
+2. Do not overwrite saved heads with an empty list.
+3. Bound `peer.open(address)` for share URLs with a timeout, show "Could not open shared program" when it expires, and reject malformed addresses before opening.
+4. Let `?program=` take precedence over the stored address, or ask which one to open, and apply the empty-data check to any supplied address.
+5. Keep the SW alive while a page holds a channel, or detect the dead channel and tell the user.
