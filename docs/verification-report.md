@@ -147,14 +147,18 @@ A local merge of both branches was built and run once: Chromium recovered 1 entr
 
 Any fix has to work with two facts measured above: the browser stops the SW about 30 s after the page connects, and messages on the page's port do not change that. The client's built-in `startKeepAlive` (`@peerbit/canonical-client` `dist/src/client.js:623`) pings over that port, so it would not help.
 
+A message posted with `navigator.serviceWorker.controller.postMessage` does keep the SW alive. With one every 10 s, appends at +45 s and +65 s were processed in both browsers.
+
 - **A. Keep the SW alive with a functional event.** The page posts a message on `navigator.serviceWorker.controller` every 20 s or so while it is open. That is the kind of message that starts the SW, so it should reset the idle timer. Not measured. Timers are throttled in hidden tabs, and the SW can still be stopped when the machine sleeps.
 - **B. Recover on demand.** Treat the SW as disposable. Make the SW acknowledge each append, and when no acknowledgement comes within a few seconds, have the page reconnect, reopen the program and send the entry again. The cold-start branch makes reopening cheap because the log is restored from IndexedDB. This is the only option that can also show an error when an entry really is lost.
 - **C. Both.** A avoids most restarts. B covers sleep, throttling and whatever else stops the SW.
 
-The recorded requirement is that an entry must never be dropped without an error. Only B guarantees that, so I would start with B's acknowledgement and add A afterwards.
+The recorded requirement is that an entry must never be dropped without an error. Only B guarantees that. Decision: B first, then A. The design is in `sw-append-ack-and-reconnect.md` and awaits approval.
 
 ### An empty shared program
 
 - **Keep the 20 s wait.** An empty program shows "could not be loaded". Simple, and never shows a blank list, but it is a false error for a profile that was shared before anything was added.
 - **Show an empty-program screen.** When the open resolved and a replicator has joined, say "This program has no entries yet" instead of an error. Needs a way to tell "joined but empty" from "still syncing".
 - **Drop the wait once the open resolved.** The fastest, but a broken replication would then look like an empty program, which is the silent blank the requirement forbids.
+
+Decision: keep the 20 s wait and the error. No change.
