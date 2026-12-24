@@ -35,3 +35,8 @@ Notes:
 - A program address that comes from a `?program=` URL parameter or from stored preferences implies existing data. If that data cannot be found through peering, show an explicit "not found" error. Never create a program implicitly and never show an empty list in its place.
 - The only time a program may be created from scratch is an explicit "Start from Scratch" action.
 - An entry the user has added must survive a service worker cold start (a browser restart, or the browser stopping an idle SW) and must never be dropped without an error.
+
+## List Freshness
+
+- The task list must show entries replicated from other devices without the tab being in the foreground, and without a reload.
+- If the platform makes that impossible (a hidden or frozen tab), returning to the foreground must trigger a check of the log and an update of the list.
