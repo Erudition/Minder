@@ -209,3 +209,74 @@ Not established:
 - Whether the page's sync handler can carry remote entries. The proxy forwards `replicator:join`, `replicator:leave`, `replicator:mature` and `replication:change`, and the page re-reads the log on each. In this run almost none reached the page.
 
 **Answer to "is sync between browsers and devices reliable": no.** With the branches merged, nothing found was lost and divergent histories merge. But devices that are both open do not converge on screen without a reload, and a newcomer with a 23-entry history did not finish syncing.
+
+## Later the same day: ongoing replication, and the glue to Elm
+
+Follow-up to the section above. Builds are `37633555` and the prototype on `exp/worker-alive-when-hidden`. One machine. Chromium only for most of it: the Firefox MCP server exited partway through and did not come back.
+
+### Updates are available
+
+| Package | Installed | Latest |
+|---|---|---|
+| `peerbit` | 5.3.12 | 5.4.16 |
+| `@peerbit/shared-log` | 13.2.15 | 16.0.50 |
+| `@peerbit/log` | 6.2.10 | 6.2.47 |
+| `@peerbit/blocks` | 4.2.7 | 4.3.8 |
+| `@peerbit/canonical-client` | 1.1.43 | 1.1.76 |
+| `@peerbit/canonical-host` | 1.0.53 | 1.0.96 |
+| `@peerbit/canonical-transport` | 1.0.0 | 1.0.1 |
+| `@peerbit/shared-log-proxy` | 2.0.59 | 2.0.135 |
+| `@peerbit/program` | 6.0.40 | 6.0.73 |
+| `@peerbit/any-store` | 2.2.13 | 2.2.21 |
+
+### Open issues
+
+No open issue in `dao-xyz/peerbit` matches the symptoms. Titles were searched for "service worker", "stall", "missing entries", "not replicating", "join leave" and "browser sync", and the bodies for "replication". The nearest are:
+
+- #416, a design discussion about peers that withhold data.
+- #453, explicitly pinned replication ranges do not persist across a restart.
+- #776, where the maintainers measure 89 s of discovery latency over the public relay in their own file-share app.
+
+### Ongoing replication between two live peers
+
+A fresh program in a fresh Chromium context, with one entry, and a second fresh context at its share URL.
+
+| Step | Result |
+|---|---|
+| Receiver opens the share URL | First entry shown about 12 s after opening. |
+| Holder adds a second entry, both pages open | On the receiver's page 45 s to 50 s later. |
+| Receiver adds a third entry | Not on the holder after 2.5 minutes. It arrived several minutes later. |
+
+A newcomer at a share URL for a 25-entry program, with a live holder: program block at 12 s, no entry within 20 s, so the page showed "Could not open shared program" at 40 s. Entry blocks then arrived at a trickle: 2 at 49 s, 3 at 76 s. The 20 s check reports a false error while the data is still coming.
+
+So initial catch-up works and slows as the history grows. Replication of new entries between two open devices lags by about a minute in one direction and longer in the other.
+
+### What the glue did on `37633555`
+
+- The event path from worker to page works on a freshly loaded page. Counted from inside the page: 31 event frames in 39 s on Chromium, 56 in 36 s on Firefox, and 150 s without a break on Chromium.
+- Each event cost a 13.6 KB read of the log and a full push of the ops text to Elm, whether or not anything had changed.
+- The page listened for `change`, which is our own broadcast of an append, and for `replication:change`. It did not listen for `join`, which is how the worker reports entries replicated from another device.
+- The keep-alive ran only while the tab was visible.
+- `acquireProgram` adds listeners to the program on every call, the head persistence ones and the diagnostic ones that predate them, and nothing removes them. With the worker kept alive, each page load adds six more.
+
+### Prototype on `exp/worker-alive-when-hidden`
+
+One local commit, not pushed. Changes `www/index.ts` and `www/sw.ts`:
+
+- The keep-alive is sent in foreground and background tabs. On each keep-alive the worker extends its own lifetime by four minutes with `waitUntil`, because timers in a hidden tab are throttled.
+- The page listens for `join`. Events collapse into one log read at a time, and Elm receives the log only when it differs from what was last sent.
+- Returning to the foreground reconnects a quiet channel and re-reads the log.
+
+| Check | Result |
+|---|---|
+| Own append | List refreshed from the log. |
+| Entry replicated in from the other peer | Shown on the receiver's page when it arrived. |
+| One keep-alive let through, the rest blocked from the page | Worker acknowledged appends at 60 s, 150 s and about 280 s with no reconnect. Once the extension lapsed, the next append reconnected: two attempts failed, the third stored it. Nothing lost. |
+| A real background tab | Not tested. Every page opened as its own window, so no tab could be made hidden. |
+| Firefox | Not tested on the prototype. |
+
+The prototype makes the page show what reaches the log. It cannot make entries arrive sooner.
+
+### Tooling in this part
+
+The Chrome DevTools MCP connection dropped once with "wrote more than 16 MiB to stdout without a message boundary", caused by listing the whole console of a long-lived page. It came back, but its app tab was closed. The Firefox MCP server later exited with code 1 during a run and did not return.
