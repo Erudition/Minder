@@ -230,6 +230,9 @@ The only time a *fresh* program should be created is an explicit "Start from Scr
   `@peerbit/blocks` `libp2p.js:74` confirms `localStore` **is** consumed as `local`.
 - Test data is disposable (user-confirmed); tabs were throwaway. Clearing an IDB via
   DevTools/`indexedDB.deleteDatabase` is the reset path.
+- Measured 2026-12-24: `minder-peerbit-cache` holds the appended entries, under string
+  keys ending in `!!blocks!<hash>`. `minder-peerbit-blocks` holds only the program
+  block. `minder-peerbit-heads` holds saved head hashes. See "Peerbit details" below.
 
 ---
 
@@ -244,97 +247,35 @@ The only time a *fresh* program should be created is an explicit "Start from Scr
 
 ---
 
-## Bug B: Data-holder loses own index on browser restart
+## Cold start: the log index is not persisted
 
-### Symptom
-After a browser restart, the data-holder (main context, no `?program=`) loads its own program address successfully (`reuse-open RESOLVED`), but `toArray()` returns 0 and all tasks disappear. The program block is found (confirming blocks persist), but the log index is empty.
+The service worker cannot install the OPFS sqlite VFS and logs this on every start:
 
-### Root cause (confirmed via DIAG)
-- **Missing COOP/COEP headers**: `www/sw.ts` serves **no** `Cross-Origin-Opener-Policy` / `Cross-Origin-Embedder-Policy` / `crossOriginIsolated` / `SharedArrayBuffer` headers (verified via grep: no matches).
-- **OPFS sqlite3_vfs unavailable**: Without `crossOriginIsolated` + `SharedArrayBuffer`, the sqlite VFS in `@peerbit/indexer-sqlite3` cannot install (SW warning logged).
-- **EntryIndex falls back to memory**: The SharedLog's EntryIndex becomes a **memory store**, losing all heads on browser restart.
-- **Blocks survive**: The blockstore (`IndexedDBStore` → `browser-level` → IDB) persists — `reuse-open RESOLVED` confirms the program block is found.
+```
+Ignoring inability to install OPFS sqlite3_vfs: Cannot install OPFS: Missing SharedArrayBuffer and/or Atomics. The server must emit the COOP/COEP response headers to enable those.
+```
 
-### Fix: head-hash persistence + recovery
-- **Persist heads**: On every log change (`replication:change` / `replicator:join`), save head hashes to a dedicated IDB store (`minder-peerbit-heads`) keyed by program address.
-- **Recover on acquire**: In `acquireProgram`, after the program opens, if `getHeads()` returns 0 and persisted hashes exist:
-  1. Reconstruct `Entry` instances via `Entry.fromMultihash(peer.services.blocks, hash, { remote: false })`
-  2. Call `log.load({ reset: true, heads: [Entry instances] })` — `join` recursively fetches ancestors from persisted blocks, rebuilding the index
-- **Critical**: `load({ reset: true, heads })` expects **Entry objects**, not hash strings — the pruning path (`opts.heads.map(x => x.hash)`) uses `.hash`, so raw strings are destructive (would remove all provided heads).
-- **Direct dep added**: `"@peerbit/log": "6.2.10"` pinned to match `@peerbit/shared-log`'s exact version (avoids dual-package hazard under strict pnpm).
+The entry index therefore starts empty after a cold start, whether from a browser restart or from the browser stopping an idle SW. The program block, the appended entries and the saved head hashes are still in IndexedDB.
 
-### Files changed
-- **`package.json`**: Added `"@peerbit/log": "6.2.10"` (direct dependency, exact version).
-- **`www/minder-log-host-module.ts`**:
-  - Import `Entry` from `@peerbit/log`, `IndexedDBStore` from `./minder-idb-store.js`
-  - `headsStore = new IndexedDBStore("minder-peerbit-heads")`
-  - `persistHeadHashes(peer, addressKey, shared)` — saves `lower.getHeads(true).map(h => h.hash)` as JSON
-  - `recoverHeadHashes(peer, addressKey, shared)` — reads hashes, reconstructs Entries, calls `lower.load({ reset: true, heads: entries })`
-  - In `acquireProgram`, after refcounting, calls `recoverHeadHashes`, then `persistHeadHashes`, then subscribes to `replication:change` / `replicator:join` to persist on future changes.
+`www/minder-log-host-module.ts` saves head hashes to `minder-peerbit-heads` on every `replication:change`, which a local append fires. `recoverHeadHashes` then tries to rebuild the index on the next open. It resolves each hash through `peer.services.blocks` (`:52-56`), the `minder-peerbit-blocks` store, which only holds the program block. Entries are written by `peer.storage` to `minder-peerbit-cache`, under keys ending in `!!blocks!<hash>`. The lookup fails, and the `persistHeadHashes` call that follows (`:148-149`) overwrites the saved hash with `[]`.
 
-### Verification row
-| Scenario | Result |
-|---|---|
-| Data-holder browser restart (no `?program=`) | ✅ Heads recover from persisted hashes; `toArray()` > 0; tasks reappear |
-| Fresh data-holder (first launch, no persisted hashes) | ✅ Normal behavior; index builds from scratch on first append |
+A task added before a cold start is gone afterwards. Measured on 2026-12-24; see `verification-report.md`, defects 1 and 2.
 
----
+## URL sharing with `?program=`
 
-## Bug A: URL-share receiver gets endless churn, never shows data or error
+- The URL parameter is used only when no address is stored (`www/index.ts:146-151`). A browser that already has a profile ignores it and opens its own program.
+- With the holder online, a fresh browser receives the program and its entries. Measured in both directions between Firefox and Chromium.
+- With nobody serving the address, `peer.open(storedProgramAddress)` (`:262`) never resolves, because it is given no timeout. The page stays on "Opening MinderLog" with no error. The 20 s wait at `:311` starts only after the open resolves.
+- A share URL opens in reuse-only mode. The adapter sends the 32-byte payload (`www/minder-log-client-adapter.ts:36`), and the host throws instead of creating a program when reuse fails.
 
-### Symptom
-Fresh receiver at `?program=<address>` opens successfully (`reuse-open RESOLVED`), sees `replicator:join` + `mature` events, but `toArray()` stays at 0 and the task list remains blank (no data, no error). Endless `replication:change` churn.
+## Service worker idle termination
 
-### Root cause (hypothesized)
-- Head exchange never completes in the synchronizer — likely a deep Peerbit issue with head message delivery or processing.
-- **Not addressed by persistence fix**: Even after the data-holder regains its heads, the receiver still doesn't get them via replication.
+The browser stops the SW after a period without activity. It was alive at 12 s and gone by about 45 s. The page keeps sending on a port nobody holds, so an entry added after that appears in the page and is never appended or stored.
 
-### Fix: client-side bounded wait → explicit error
-- **Bounded wait**: In `www/index.ts` `continueAfterOpen`, after `peer.open()`, if `programAddressFromUrl` is set and `toArray()` is 0, wait up to `URL_SHARE_DATA_WAIT_MS` (20s) polling `toArray()`.
-- **Explicit error**: If still 0 after the wait, show `showLoadError("Could not open shared program", ...)` — the same error screen used for open failures.
-- **Rationale**: Per user constraint, "If it can't find the data from peering with the other browser, then the program address effectively does not exist - it should not 'create' it implicitly." A silent blank is misleading; an error is correct.
+## Peerbit details
 
-### Files changed
-- **`www/index.ts`**:
-  - `const URL_SHARE_DATA_WAIT_MS = 20_000`
-  - In `continueAfterOpen`, after `proxy = result?.proxy || result`, bounded wait loop for URL shares; `showLoadError` if timeout.
-
-### Verification row
-| Scenario | Result |
-|---|---|
-| Fresh receiver at `?program=<address>` with healthy data-holder | ✅ Either data arrives within 20s (if replication works) OR explicit error "Could not open shared program" after timeout (no silent blank) |
-| Fresh receiver at `?program=<nonexistent>` | ✅ Same bounded wait + explicit error (same as above) |
-
----
-
-## Combined verification (data-holder recovery + client error)
-
-| Scenario | Data-holder (no `?program=`) | Receiver (`?program=<address>`) |
-|---|---|---|
-| First launch (no persisted hashes, no prior data) | ✅ Normal; index builds from scratch on first append | ✅ Bounded wait + error if no data arrives |
-| Browser restart (persisted hashes exist) | ✅ Heads recover; tasks reappear | ✅ Bounded wait + error if no data arrives |
-
----
-
-## Additional Peerbit learnings
-
-### EntryIndex persistence requires COOP/COEP
-- `@peerbit/indexer-sqlite3`'s OPFS sqlite3_vfs needs `SharedArrayBuffer` → requires `crossOriginIsolated` → requires `Cross-Origin-Opener-Policy: same-origin` + `Cross-Origin-Embedder-Policy: require-corp` on the served HTML.
-- **In SW scope**: SW itself cannot be `crossOriginIsolated` unless the document is. Serving COOP/COEP is a deployment-level change, not just SW configuration.
-- **Fallback when missing**: sqlite3 VFS falls back to **memory store** → all heads lost on restart.
-
-### `load({ reset: true, heads })` requires Entry instances, not strings
-- **Correct**: `log.load({ reset: true, heads: [entry1, entry2] })` where entries are `Entry` objects.
-- **Wrong**: `log.load({ reset: true, heads: ["hash1", "hash2"] })` — raw strings are destructive: the pruning path (`opts.heads.map(x => x.hash)`) uses `.hash`, but the set contains the strings themselves, not the entry hashes, so all heads get removed.
-- **Recovery path**: `Entry.fromMultihash(store, hash, { remote: false })` resolves a hash from the blockstore into a full Entry.
-
-### Direct dependencies matter under strict pnpm
-- `@peerbit/log` is not a direct dependency of Minder; only `@peerbit/shared-log` and `@peerbit/shared-log-proxy` are.
-- Under strict pnpm, transitive deps are **not** exposed to your code — you must explicitly declare what you import.
-- **Fix**: Add `"@peerbit/log": "6.2.10"` (exact version matching shared-log's dep) to `dependencies` in `package.json`.
-
-### Cross-browser sync testing environment limitations
-- **Firefox headless MCP**: ES6 module scripts (`<script type="module">`) don't load — Elm app never initializes (`window.Elm` undefined).
-- **Chromium CDP automation**: Chrome MCP tools fail to connect despite CDP responding to `curl http://127.0.0.1:9222/json/version` (MCP server network issue).
-- **Chromium stability**: Headless Chromium with GPU disabled in this environment crashes frequently, making E2E sync testing unreliable.
-- **Workaround**: Manual testing in desktop browsers; automation requires a more stable environment or different tools.
+- Program block: `minder-peerbit-blocks`. Entries: `minder-peerbit-cache`. Both are IndexedDB stores created in `www/sw.ts:52-55`.
+- `peer.open(address)` from the page has no timeout unless the caller passes `timeoutMs`.
+- The channel drops frames for a closed channel without logging (`node_modules/@peerbit/canonical-transport/dist/src/index.js:191-194`).
+- `@peerbit/log` must be a direct dependency for the app to import it under pnpm.
+- From source, not exercised: `log.load({ reset: true, heads })` needs `Entry` objects, because it prunes with `opts.heads.map(x => x.hash)`.
