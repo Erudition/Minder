@@ -1,6 +1,16 @@
 # Manual checks for Peerbit persistence and URL sharing
 
-Steps to reproduce the findings in `verification-report.md` by hand. Each check states what the build at `a4a3d6a3` does today, so seeing that result means the defect is still there.
+Steps to reproduce the findings in `verification-report.md` by hand. The expected result in each check is what `master` at `a4a3d6a3` does. Where a fix branch differs, this table says what you will see on it.
+
+| Check | `master` | `fix/peerbit-cold-start-recovery` | `fix/peerbit-share-url` |
+|---|---|---|---|
+| 1, entry while the SW is live | reaches the log | same | same |
+| 2, entry after waiting a minute | dropped | dropped | dropped |
+| 3, cold start | entries lost | entries recovered | entries lost |
+| 4, share URL, holder open | entry arrives | not run | entry arrives |
+| 5, share URL, nobody serving | spins indefinitely | not run | error after about 40 s |
+| 6, stored profile opens a share URL | opens its own program | not run | opens the shared program |
+| 7, no profile | "No profile found" | same | same |
 
 ## Setup
 
