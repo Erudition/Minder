@@ -42,6 +42,10 @@ When testing, keep holder and receiver actions in one script. The delay between 
 
 `fix/peerbit-append-ack-reconnect` deals with this in the page. A message through `navigator.serviceWorker.controller` every 20 s keeps the worker alive while the tab is visible, and an append that is not acknowledged within 5 s makes the page reconnect and resend. The worker cannot be stopped from the browser automation, so the dead-channel cases were tested by replacing `ServiceWorker.prototype.postMessage` in the page to drop the keep-alive, then waiting.
 
+`acquireProgram` adds its listeners on every call and nothing removes them. A worker that stays alive collects six more on each page load: two for head persistence and four diagnostic ones that predate it.
+
+On `exp/worker-alive-when-hidden` the keep-alive is also sent from background tabs, and the worker calls `waitUntil` for four minutes on each keep-alive, since timers in a hidden tab are throttled. With one keep-alive delivered and the rest blocked from the page, the worker was still acknowledging appends at about 280 s.
+
 ### Frames for a closed channel are dropped without a log
 
 `CanonicalConnection.onMessage` returns when a frame's channel is missing or closed (`node_modules/@peerbit/canonical-transport/dist/src/index.js:191-194`).
@@ -86,6 +90,10 @@ A fresh receiver stays on "Opening MinderLog" until it has the program block fro
 
 With a longer history it did not finish. A newcomer with two live holders received 8 of 23 entries and stayed there for 4 minutes. Two long-lived peers that both held data joined and left each other within seconds, exchanged entry blocks, and did not update their lists until reloaded. After a reload each had the merged log. Details are in `verification-report.md`.
 
+Between two open devices, even on a brand-new program, an entry added on one reached the other's page 45 s to 50 s later in one direction and several minutes later in the other. Catching up when a page opens is faster than staying up to date afterwards.
+
+The library's event stream from worker to page does deliver on a page that has just loaded. On `37633555` the page re-read the whole log on every event, 13.6 KB each time, and pushed the full ops text to Elm whether or not anything had changed.
+
 ## Capacitor on the web
 
 - `Dialog.prompt` calls `window.prompt(message, inputText)` (`node_modules/@capacitor/dialog/dist/esm/web.js:6-12`). Start from Scratch uses it for the passphrase.
@@ -111,7 +119,7 @@ With a longer history it did not finish. A newcomer with two live holders receiv
   - There is no `restart_firefox` tool. Unregister the SW and reload for a cold start.
   - `evaluate_script` times out after 5 s unless given a longer timeout.
   - The console list includes every open tab, so each SW line appears once per tab.
-- chrome-devtools-mcp: the task input appears in snapshots as a `textbox` with no name. `new_page` returns the whole page list, so read the new page's id from the line marked `[selected]`. `isolatedContext` starts a page with fresh storage.
+- chrome-devtools-mcp: the task input appears in snapshots as a `textbox` with no name. `new_page` returns the whole page list, so read the new page's id from the line marked `[selected]`. `isolatedContext` starts a page with fresh storage. In this session every new page opened as its own window, so selecting another page did not put one in the background, and a hidden tab could not be produced.
 - chrome-devtools-mcp `list_console_messages` returns the oldest messages first. A filtered read of the first page never sees new lines. A large listing can also pass the client's 16 MiB limit for one message and drop the connection to the server, which closed the app tab when it came back. Do not list that console on a long-lived page.
 - To watch the service worker over time, record its lines in the page. `www/index.ts` forwards them as `postMessage({ type: "sw-debug", msg, level })` on `navigator.serviceWorker`. On Chromium, pass the listener as the `initScript` of `navigate_page` so it is installed before the page's own scripts.
 - firefox-devtools-mcp `list_console_messages` returns text unless `format` is `json`. `limit` counts from the start of the `sinceMs` window, so use a short window to see the latest lines.
