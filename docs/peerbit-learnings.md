@@ -78,9 +78,13 @@ On `fix/peerbit-append-ack-reconnect` the sender's own broadcast is the acknowle
 
 The program id is `sha256("minder:" + passphrase)` (`www/index.ts:93-96`, used at `:249` and `:272`), and the address is a 49-character base58 string. Two devices with the same passphrase open the same program.
 
-### Sync when both sides are live
+### Sync between peers
 
-A receiver stays on "Opening MinderLog" until it has the program block from a peer, then the entries arrive within seconds. It worked in both directions between Firefox and Chromium, with one entry and with three.
+Peers find each other through relay nodes listed at `https://bootstrap.peerbit.org/bootstrap-5.env`, with a copy on GitHub as fallback. If both sources fail the peer does not start. On 2026-12-24 the list named two nodes on `peerchecker.com`, port 4003.
+
+A fresh receiver stays on "Opening MinderLog" until it has the program block from a peer, then entries arrive. With a holder that had just loaded, that took 5 s to 22 s and delivered everything the holder held in memory.
+
+With a longer history it did not finish. A newcomer with two live holders received 8 of 23 entries and stayed there for 4 minutes. Two long-lived peers that both held data joined and left each other within seconds, exchanged entry blocks, and did not update their lists until reloaded. After a reload each had the merged log. Details are in `verification-report.md`.
 
 ## Capacitor on the web
 
@@ -108,3 +112,6 @@ A receiver stays on "Opening MinderLog" until it has the program block from a pe
   - `evaluate_script` times out after 5 s unless given a longer timeout.
   - The console list includes every open tab, so each SW line appears once per tab.
 - chrome-devtools-mcp: the task input appears in snapshots as a `textbox` with no name. `new_page` returns the whole page list, so read the new page's id from the line marked `[selected]`. `isolatedContext` starts a page with fresh storage.
+- chrome-devtools-mcp `list_console_messages` returns the oldest messages first. A filtered read of the first page never sees new lines. A large listing can also pass the client's 16 MiB limit for one message and drop the connection to the server, which closed the app tab when it came back. Do not list that console on a long-lived page.
+- To watch the service worker over time, record its lines in the page. `www/index.ts` forwards them as `postMessage({ type: "sw-debug", msg, level })` on `navigator.serviceWorker`. On Chromium, pass the listener as the `initScript` of `navigate_page` so it is installed before the page's own scripts.
+- firefox-devtools-mcp `list_console_messages` returns text unless `format` is `json`. `limit` counts from the start of the `sinceMs` window, so use a short window to see the latest lines.
