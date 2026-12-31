@@ -95,11 +95,14 @@ const URL_SHARE_DATA_WAIT_MS = 20_000; // no entry at all within this time: a sh
 const URL_SHARE_DATA_IDLE_MS = 10_000; // stop waiting this long after the last new entry
 const URL_SHARE_DATA_MAX_WAIT_MS = 3 * 60_000; // never wait longer than this in total
 // Upper bound on opening a shared program whose block has to come from a peer.
-// The slowest observed fetch with the holder online took about 22 seconds. The
-// page enforces this itself: the library's timeout does not cover the time
-// spent resolving providers, which is where the open waits when nobody serves
-// the program.
-const URL_SHARE_OPEN_TIMEOUT_MS = 30_000;
+// Through the public relays that fetch has taken anywhere from 5 seconds to
+// over 30, so a shorter bound reported real shares as not found. The page
+// enforces this itself: the library's timeout does not cover the time spent
+// resolving providers, which is where the open waits when nobody serves the
+// program.
+const URL_SHARE_OPEN_TIMEOUT_MS = 60_000;
+// After this long the page says it is still looking, so the wait is not silent.
+const URL_SHARE_STILL_LOOKING_MS = 10_000;
 // The browser stops the service worker after about 30 s without a message
 // addressed to it, and the page's channel then leads nowhere. A message posted
 // through navigator.serviceWorker.controller keeps it alive, so the page sends
@@ -540,11 +543,18 @@ async function startElmApp() {
           // A shared address has no local copy to fall back on, and the remote
           // block fetch can wait indefinitely when nobody is serving the
           // program. Bound the whole open here and report it as not found.
-          result = await withTimeout(
-            peer.open(storedProgramAddress, { timeout: URL_SHARE_OPEN_TIMEOUT_MS }),
-            URL_SHARE_OPEN_TIMEOUT_MS,
-            `Timed out opening shared program ${storedProgramAddress}`,
-          );
+          const stillLooking = setTimeout(() => {
+            updateLoadInfo("Still looking for the shared program. The other device has to be online.");
+          }, URL_SHARE_STILL_LOOKING_MS);
+          try {
+            result = await withTimeout(
+              peer.open(storedProgramAddress, { timeout: URL_SHARE_OPEN_TIMEOUT_MS }),
+              URL_SHARE_OPEN_TIMEOUT_MS,
+              `Timed out opening shared program ${storedProgramAddress}`,
+            );
+          } finally {
+            clearTimeout(stillLooking);
+          }
         } else {
           result = await peer.open(storedProgramAddress);
         }
