@@ -79,7 +79,21 @@ import '@ionic/core/css/display.css';
 
 
 
-addEventListener("error", (event) => {alert(event.message + "\n filename: " + event.filename + "\n line: " + event.lineno + "\n column: " + event.colno + "\n error: " + event.error)});
+// An uncaught error is logged and shown as a toast. It used to be shown as a
+// modal alert, which blocks the page until it is dismissed: while it is up,
+// nothing reconnects, nothing syncs and nothing can be typed. One toast per ten
+// seconds, so an error that repeats does not become a stream of them.
+let lastErrorToastAt = 0;
+const reportPageError = (what: string): void => {
+  console.error(what);
+  if (Date.now() - lastErrorToastAt < 10_000) return;
+  lastErrorToastAt = Date.now();
+  void Toast.show({ text: "Something went wrong. The details are in the console.", duration: "long" }).catch(() => undefined);
+};
+addEventListener("error", (event) =>
+  reportPageError(`${event.message}\n filename: ${event.filename}\n line: ${event.lineno}\n column: ${event.colno}\n error: ${String(event.error)}`),
+);
+addEventListener("unhandledrejection", (event) => reportPageError(`Unhandled rejection: ${String(event.reason)}`));
 
 function updateLoadInfo(message : string) : void {
   const el = document.getElementById("load-info");
