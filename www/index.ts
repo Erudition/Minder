@@ -91,8 +91,10 @@ const PROGRAM_ADDRESS_KEY = "minder-peerbit-program-address";
 const URL_SHARE_DATA_WAIT_MS = 20_000; // no entry at all within this time: a share URL is treated as not found
 // Once entries have started to arrive, keep waiting while their number keeps
 // growing. A longer history can take a while to come across, and the old check
-// gave up on it while the data was still on its way.
-const URL_SHARE_DATA_IDLE_MS = 10_000; // stop waiting this long after the last new entry
+// gave up on it while the data was still on its way. The quiet period is short
+// because the list keeps updating once it is shown: the worker tells the page
+// whenever its log grows.
+const URL_SHARE_DATA_IDLE_MS = 5_000; // stop waiting this long after the last new entry
 const URL_SHARE_DATA_MAX_WAIT_MS = 3 * 60_000; // never wait longer than this in total
 // Upper bound on opening a shared program whose block has to come from a peer.
 // Through the public relays that fetch has taken anywhere from 5 seconds to
@@ -655,7 +657,9 @@ async function startElmApp() {
           entries = next;
           console.log("URL-SHARE: waiting for replicated data, entries:", entries.length);
           updateLoadInfo(
-            `Received ${entries.length} ${entries.length === 1 ? "entry" : "entries"} of the shared program so far. Still receiving.`,
+            entries.length === 0
+              ? "Found the shared program. Waiting for its entries."
+              : `Received ${entries.length} ${entries.length === 1 ? "entry" : "entries"} of the shared program so far. Still receiving.`,
           );
         }
         if (entries.length === 0) {
