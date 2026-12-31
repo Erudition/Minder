@@ -98,6 +98,13 @@ export const openMinderLog = async (properties: {
 					}
 					return;
 				}
+				if (data.length >= 2 && data[0] === 0xff && data[1] === 0x05) {
+					// The worker's log changed, usually because an entry arrived from
+					// another device. There is no payload: the page re-reads the log.
+					console.log("CLIENT RECEIVED 0xff 0x05 LOG CHANGED!");
+					proxyRef.current?.events.dispatchEvent(new CustomEvent("change"));
+					return;
+				}
 				if (data.length >= 2 && data[0] === 0xff && data[1] === 0x04) {
 					// The service worker rejected the append it was sent. Appends
 					// are sent one at a time, so it is the oldest pending one.

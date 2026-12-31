@@ -51,18 +51,20 @@ const ensureWholeLogReplication = async (program: MinderLog): Promise<void> => {
 // them in a tiny IDB store keyed by program address and rebuild the index via
 // `log.load({ reset: true, heads })` when an acquire finds zero heads.
 //
-// The head is saved at three points. Right after each append this worker handles
-// itself, which is the only dependable one: this version of @peerbit/shared-log
-// has no append or join event, and its replication events do not fire for a local
-// append once another device is connected. Entries arriving from other devices
-// change the head too, so replication events schedule a delayed save, and a
-// timed save catches whatever no event reported.
+// The head is saved at two points. Right after each append this worker handles
+// itself, and from a one-second watch on each open program. The watch is needed
+// because this version of @peerbit/shared-log has no append or join event, and
+// its replication events do not fire for a local append once another device is
+// connected. The watch also tells the pages when the log has grown, which is how
+// a page hears about entries that arrived from another device.
 const headsStore = new IndexedDBStore("minder-peerbit-heads");
-const HEADS_SAVE_DELAY_MS = 2_000;
-const HEADS_SWEEP_MS = 30_000;
+const PROGRAM_WATCH_MS = 1_000;
+
+// Notice to the pages that the log changed. Not an RPC frame: like the append
+// and broadcast messages, it starts with 0xff, which RPC never uses.
+const LOG_CHANGED = new Uint8Array([0xff, 0x05]);
 
 const lastSavedHeads = new Map<string, string>();
-const pendingHeadSaves = new Map<string, ReturnType<typeof setTimeout>>();
 
 const persistHeadHashes = async (addressKey: string, shared: any): Promise<void> => {
 	try {
@@ -84,16 +86,18 @@ const persistHeadHashes = async (addressKey: string, shared: any): Promise<void>
 	}
 };
 
-// Coalesce a burst of replication events into one save a little later.
-const persistHeadHashesSoon = (addressKey: string, shared: any): void => {
-	if (pendingHeadSaves.has(addressKey)) return;
-	pendingHeadSaves.set(
-		addressKey,
-		setTimeout(() => {
-			pendingHeadSaves.delete(addressKey);
-			void persistHeadHashes(addressKey, shared);
-		}, HEADS_SAVE_DELAY_MS),
-	);
+// Send raw bytes to every page channel attached to an open program.
+const sendToProgramChannels = (key: string, msg: Uint8Array): number => {
+	const prog = openPrograms.get(key);
+	if (!prog) return 0;
+	for (const ch of prog.channels) {
+		try {
+			ch.send(msg);
+		} catch (e) {
+			console.error("HOST CHANNEL SEND ERROR:", e);
+		}
+	}
+	return prog.channels.size;
 };
 
 const recoverHeadHashes = async (_peer: any, addressKey: string, shared: any): Promise<number> => {
@@ -243,7 +247,7 @@ const acquireProgram = async (
 			| {
 					events?: EventTarget;
 					getReplicators?(): Promise<Set<string>>;
-					log?: { getHeads(gid?: any): { all(): Promise<any[]> }; toArray(): Promise<any[]> };
+					log?: { getHeads(gid?: any): { all(): Promise<any[]> }; toArray(): Promise<any[]>; length: number };
 			  }
 			| undefined;
 		const lower = shared?.log;
@@ -256,15 +260,30 @@ const acquireProgram = async (
 			await recoverHeadHashes(peer, storedKey, shared as any);
 			await persistHeadHashes(storedKey, shared);
 			if (newInstance && evts) {
-				// Entries from other devices: save a little after a burst of events,
-				// and on a timer in case no event comes.
-				const persistSoon = () => persistHeadHashesSoon(storedKey, shared);
-				for (const evName of ["replication:change", "replicator:join"]) {
-					evts.addEventListener?.(evName, persistSoon);
-					entry.detach.push(() => evts.removeEventListener?.(evName, persistSoon));
-				}
-				const sweep = setInterval(() => void persistHeadHashes(storedKey, shared), HEADS_SWEEP_MS);
-				entry.detach.push(() => clearInterval(sweep));
+				// Watch the entry count. When it moves, the head is saved and the
+				// pages are told. Between two ticks a page can miss nothing that
+				// matters: an empty read is retried on the next tick.
+				let lastLength = -1;
+				let checking = false;
+				const watch = setInterval(() => {
+					if (checking) return;
+					checking = true;
+					void (async () => {
+						try {
+							const length: number | undefined = lower.length;
+							if (length === undefined || length === lastLength) return;
+							const grew = lastLength >= 0 && length > lastLength;
+							lastLength = length;
+							await persistHeadHashes(storedKey, shared as any);
+							if (grew) sendToProgramChannels(storedKey, LOG_CHANGED);
+						} catch (e) {
+							console.error(`PROGRAM WATCH error for ${storedKey}`, e);
+						} finally {
+							checking = false;
+						}
+					})();
+				}, PROGRAM_WATCH_MS);
+				entry.detach.push(() => clearInterval(watch));
 			}
 			// One status line per acquire.
 			try {
@@ -330,17 +349,8 @@ export const minderLogModule: CanonicalModule = {
 							broadcastMsg[0] = 0xff;
 							broadcastMsg[1] = 0x02;
 							broadcastMsg.set(opBytes, 2);
-							const prog = openPrograms.get(acquired.key);
-							if (prog) {
-								console.log(`HOST BROADCASTING OP TO ${prog.channels.size} CHANNELS`);
-								for (const ch of prog.channels) {
-									try {
-										ch.send(broadcastMsg);
-									} catch (e) {
-										console.error("HOST BROADCAST ERROR:", e);
-									}
-								}
-							}
+							const reached = sendToProgramChannels(acquired.key, broadcastMsg);
+							console.log(`HOST BROADCASTING OP TO ${reached} CHANNELS`);
 						}).catch((err) => {
 							console.error("SW PROGRAM LOG APPEND FAILED:", err);
 							// Tell the sender, so the page reports the failure instead of
