@@ -43,3 +43,6 @@ Notes:
 - If the platform makes that impossible (a hidden or frozen tab), returning to the foreground must trigger a check of the log and an update of the list.
 - The worker tells its pages when a program's log changes: a one-second watch on the entry count, and a `0xff 0x05` notice on which the page re-reads the log. Do not rely on the proxy's replication events for this. They do not reliably follow an entry from another device, and the shared log has no join or append event.
 - When testing a cold start, make sure the worker was really stopped. Unregistering it and reloading the page no longer does that. The procedure is in `docs/peerbit-learnings.md`.
+- A page must notice when the browser replaces or stops its worker, and reconnect. It reconnects on `controllerchange` and checks its channel every fifteen seconds. Do not remove either.
+- The worker must not hold more than one pending `waitUntil`, and must release it when a page reports a waiting successor. A pending lifetime extension keeps a new build's worker from activating.
+- An uncaught error on the page is shown as a modal alert, which blocks everything until it is dismissed. A handler in `www/index.ts` must never let an error escape.

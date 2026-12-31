@@ -76,6 +76,26 @@ Opening a program the device already holds usually takes 0.1 s. During the 2026-
 
 On the upgraded packages, four true cold starts in a row took 3.5 s each, and the program open inside them 1.0 s to 1.3 s.
 
+### A pending lifetime extension keeps a new worker from activating
+
+The browser will not activate a service worker's successor while the active one holds a pending `waitUntil`, even if the successor called `skipWaiting()`. Measured on 2026-12-31 with a minimal worker on the same browser: with the old worker idle, a new version installed and activated at once; with the old worker holding a `waitUntil`, the new version installed and stayed waiting for good.
+
+The keep-alive used to add a four-minute extension on every message, so while any page was open the active worker always had one pending. A new build's worker therefore installed and waited until every tab had been closed for four minutes. That is why every update check during this work left a worker in the waiting state.
+
+Now only one extension is pending at a time: each keep-alive releases the previous one, and the worker still lives four minutes past its last keep-alive. When a page finds a new worker waiting, it posts `SKIP_WAITING` to that worker and `{ op: "__minder_handover" }` to the old one, which resolves the extension and stops extending. The new worker then activated within half a second, and the page reconnected under two seconds later.
+
+Two details of the registration API that matter here. The page calls `registration.update()` on every load; `register()` alone checks for a new build at most once a day. And when the new worker reaches the "installed" state it has already left `registration.installing` for `registration.waiting`, so a listener must hold on to the worker object it was given at `updatefound`, not read the slot again.
+
+### A page must notice when its worker is gone
+
+A page only checked for a silent worker on returning to the foreground. A page that stayed open never noticed that the browser had given it a different worker, which is what an update does, or stopped the old one. Its channel went quiet: the list stayed as it was, the keep-alive kept the new worker alive with no runtime in it, and nothing was served to other devices. A newcomer then found nobody holding the program.
+
+The page now reconnects on `controllerchange`, and every fifteen seconds asks its worker whether the log holds a hash (`proxy.log.has`), which only succeeds while its own channel and the program are alive. After a worker was stopped under an open page this recovered it in 20 s on the upgraded packages.
+
+The startup needed the same care. Opening a stored program never returns if the channel dies under it, so the call is bounded at 45 s, ends at once when the worker is replaced, and is tried again on a fresh connection. A profile created with Start from Scratch never set the page's program address, so no reconnect could reopen it; the address is now set where every open flow ends.
+
+Calls through the proxy that look free are not all alike. `proxy.log.length` is a getter that returns a number cached in the page. `proxy.log.getHeads()` returns an iterator, not a promise. `proxy.log.has(hash)` and `proxy.log.toArray()` are requests to the worker.
+
 ### Frames for a closed channel are dropped without a log
 
 `CanonicalConnection.onMessage` returns when a frame's channel is missing or closed (`node_modules/@peerbit/canonical-transport/dist/src/index.js:191-194`).
@@ -182,6 +202,9 @@ A true cold start of a 70-entry program took 3.5 s on the upgraded packages, aga
 - To stop that Chromium, use a pattern that cannot match the shell running it, for example `pkill -f '[m]inder-chromium-profile'`. A plain `pkill -f '<profile path>'` kills the calling shell too. chrome-devtools-mcp reconnects after the browser is relaunched on the same port.
 - After a rebuild, unregister the service worker, clear the caches and reload each test page, so it picks up the new `sw.js` instead of waiting for an update. That gets the new build running; it is not a cold start (see "What counts as a cold start now").
 - A test harness that opens windows must close them itself, also when a script crashes, and must never close a page it only attached to. Track every page it opened and close them on exit.
+- Close every app tab before a test that attaches to "the" app page. A tab left over from an earlier script matches first, and the test then runs on an old build.
+- A page that answers no debugging command at all is blocked, almost always by a modal dialog. This page's global error handler calls `alert()` for any uncaught error. Attach with a timeout so a script fails fast instead of hanging, and never let an error escape a handler on this page. A blocked page can be closed through `Target.closeTarget`, which does not need the page's main thread.
+- A minimal service worker under `dist/` is a quick way to tell the browser's behaviour from the app's. The build empties `dist/`, so recreate it each time, and give a changed worker file a later modification time than the one it replaces, or the server answers "not modified" and nothing installs.
 - A navigation to a URL that differs only by fragment does not reload, whether through `navigate_page` or `location.href`. Use `location.reload()`.
 - firefox-devtools-mcp 0.10.7:
   - `window.prompt()` returns `null` after about 70 ms, and `accept_dialog` never sees a dialog. Seed the passphrase instead.

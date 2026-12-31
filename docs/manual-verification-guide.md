@@ -125,3 +125,24 @@ In Firefox there is no such page. Close every tab of the site, wait four minutes
 1. Load the app and reload the tab three times in quick succession.
 2. In the app tab's console, post the debug request to the worker: `navigator.serviceWorker.controller.postMessage({ op: "__minder_debug" })`.
 3. The app tab's console shows `DEBUG programs=[{"key":...,"refs":N,...}]`. Straight after the reloads N is up to 4. Two minutes later it is 1, and `RELEASED PROGRAM PORT FOR KEY ...` has been logged once per stale page. An append from the remaining page is acknowledged.
+
+## Check 14: a new build under an open page (live-updates branch)
+
+1. Load `http://localhost:8899/#/task-list` and wait for the list. Leave the tab open.
+2. Rebuild with any change to the page, so that both the bundle and `sw.js` differ. Do not reload the tab.
+3. In the tab's console: `navigator.serviceWorker.getRegistration().then((r) => r.update())`.
+4. Expect, within a few seconds: `[SW:log] SW: a new worker is waiting; letting go`, then `The service worker was replaced; reconnecting.`, then `Reconnected to the service worker`. Add an entry: it is stored. The tab still runs the old bundle until it is reloaded, which is intended.
+
+On `master` the new worker installs and waits for good while any tab is open, because the old worker holds a pending lifetime extension on every keep-alive.
+
+## Check 15: the worker stopped under an open page (live-updates branch)
+
+1. Load the app and wait for the list. Open `chrome://serviceworker-internals` in another tab and press Stop on the worker for `localhost:8899`. Do not reload the app tab.
+2. Within about fifteen seconds the console shows `The service worker did not answer; reconnecting.`, then `SW: Creating PeerbitCanonicalRuntime...`, then `Reconnected to the service worker`.
+3. Add an entry. It is stored, with no error. Another device's entry added meanwhile appears.
+
+## Check 16: a new profile can reconnect (live-updates branch)
+
+1. In a profile with no stored data, click Start from Scratch and finish creating the profile. Add an entry.
+2. Stop the worker as in check 15.
+3. Expect the same lines as in check 15 and no `No program address to reopen`. Before the fix, every reconnect on a profile created this way failed, and the entry stayed pending until a reload.

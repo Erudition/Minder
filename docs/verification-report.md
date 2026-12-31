@@ -317,8 +317,8 @@ Also seen in this run, with a fresh Firefox profile and intact storage: a newcom
 
 Run on 2026-12-30 and 31. Two branches came out of it, both on origin and neither merged into `master`:
 
-- `fix/peerbit-live-updates` (3ea6438f): ten commits on top of `fix/peerbit-append-ack-reconnect`. Glue only, on the packages `master` uses.
-- `upgrade/peerbit` (931cd126): the Peerbit packages to their current versions, one commit on top of that branch.
+- `fix/peerbit-live-updates` (d0a33287): twelve commits on top of `fix/peerbit-append-ack-reconnect`. Glue only, on the packages `master` uses.
+- `upgrade/peerbit` (76d914b2): the Peerbit packages to their current versions, one commit on top of that branch.
 
 ### Correction: entries did arrive, the page was never told
 
@@ -342,6 +342,8 @@ The newcomer that received 8 of 23 entries was a real and separate problem, fixe
 | 035b3bce | A program is released once its page is gone. Also a progress message while a shared program's entries arrive. |
 | eb980249 | The page says so when opening a stored profile is slow. |
 | 3ea6438f | A shared list is shown five seconds after its last new entry instead of ten. |
+| 15c85916 | A new build's worker can take over: one pending lifetime extension at a time, and a hand-over message that releases it. |
+| d0a33287 | A page notices when its worker is replaced or stopped, and reconnects. Its startup survives a channel dying under it. It asks for an update on every load. A profile created from scratch can be reopened after a reconnect. |
 
 ### Results on `fix/peerbit-live-updates`
 
@@ -354,6 +356,9 @@ The newcomer that received 8 of 23 entries was a real and separate problem, fixe
 | Pages that have gone away | Three reloads took the reference count from 1 to 4; two minutes later it was 1 again, with three releases logged. The live page's next append went through. |
 | Newcomer at a share URL, holder online | Program block at 22 s, connected at 29 s, 13 entries at 33 s and all 52 at 36 s. |
 | Time to open the stored program on a cold start | 1 s to 4 s for most of the session, 7 s to 33 s later on. See "What is still open". |
+| Worker stopped under an open page, no reload | Noticed at the next fifteen-second check. Reconnected with the index rebuilt; the next append stored. 68 s from stop to reconnected, 34 s of it the program open. |
+| A new build deployed under an open page | New worker activated 0.4 s after installing; the page reconnected 4.9 s later and its next append was stored. |
+| A brand-new profile, then a reconnect | Before the fix, every reconnect on a profile created with Start from Scratch failed with "No program address to reopen". Fixed; a fresh pair of devices delivers in 0.5 s and 1.0 s. |
 
 ### Two defects found while testing, both older than this branch
 
@@ -378,10 +383,20 @@ Two changes, both in the build and the worker. The new `peerbit` creates its ind
 | Two tabs of one profile | An append in one shows in the other after about 2.7 s. |
 | Background tab | Genuinely hidden for 190 s: keep-alive every 20 s throughout. An entry typed into the hidden tab was acknowledged, with no reconnect and no worker restart. The list showed it as soon as the tab was visible again. |
 | A share URL nobody serves, and a malformed one | Well-formed but unserved: "Still looking" at 12 s, "Could not open shared program" at 62 s. Malformed: the error at 3 s. No blank list and no implicit create in either case. |
+| Worker stopped under an open page, no reload | Noticed at 18 s, reconnected with the index rebuilt at 20 s, next append stored. |
+| A new build deployed under an open page | Replaced at 0.4 s, reconnected at 1.8 s, next append stored. |
 
-### One result not explained
+### One result not explained, with a likely cause
 
-The first start of the upgraded worker on the main profile, with a second page attached to the same worker at that moment, stayed on a loading screen for 120 s with no list. The next start took 1 s with everything recovered. It did not happen in two deliberate transitions, on a fresh profile and on the main profile, nor when the worker was restarted with two pages attached. The page showed a loading message throughout and no error.
+The first start of the upgraded worker on the main profile, with a second page attached to the same worker at that moment, stayed on a loading screen for 120 s with no list. The next start took 1 s with everything recovered. It did not happen in two deliberate transitions, on a fresh profile and on the main profile, nor when the worker was restarted with two pages attached.
+
+The likely cause is the page's global error handler, which shows any uncaught error as a modal `alert`. A modal dialog blocks the page until it is dismissed, and nobody dismissed it. Later in the day a defect of mine threw an uncaught error every thirty seconds and produced exactly this picture: a page that answered nothing. The defect is fixed and the handlers added since cannot throw, but the alert handler is still in place.
+
+### Three findings about the page and its worker
+
+- **An open page never noticed that its worker was gone or replaced.** It checked for a silent worker only on returning to the foreground. After a new build was deployed under it, the page kept its old list, its keep-alive kept the new worker alive with no program in it, and it served nobody. Found on 2026-12-31 when a holder window showed 77 entries while its worker answered "no runtime in this worker yet". The page now reconnects on a change of controller and checks its channel every fifteen seconds.
+- **A new build could never take over an open page.** Each keep-alive made the worker hold a four-minute `waitUntil`, and a pending lifetime extension on the active worker keeps its successor from activating, `skipWaiting` or not. Measured in isolation with a minimal worker: with the old worker idle a new version activated at once; with it holding a `waitUntil` the new version installed and never activated. Only one extension is pending at a time now, and the old worker releases it when a page reports a waiting successor.
+- **A profile created with Start from Scratch could not be reopened by a reconnect.** The page never set its program address in that flow, so every reconnect failed with "No program address to reopen". Nothing had exercised a reconnect on a new profile before.
 
 ### What the harness got wrong this time
 
@@ -394,5 +409,6 @@ The first start of the upgraded worker on the main profile, with a second page a
 
 - **Opening a stored program is sometimes slow.** Usually 0.1 s; 7 s to 33 s at times on the un-upgraded packages, with the time inside the shared log's own startup, which talks to the network. It became more frequent as the session went on. On the upgraded packages the open took 0.1 s to 2 s in seven starts. The list came back in every case.
 - **Relay latency for a newcomer.** The program block has taken 5 s to over 30 s through the public relays, so a recipient may wait half a minute for a list. The bound is 60 s with a message from 10 s.
-- **A holder turning unreachable.** Suspected relay reservations; the long-running check is recorded below.
+- **A holder turning unreachable.** Suspected relay reservations. A holder whose worker had run for 22 minutes was still reachable on 2026-12-31 and reported four relay addresses. The original failures were against a worker about twice that age, so it is neither reproduced nor explained.
+- **The page's global error handler is a modal alert.** Any uncaught error on the page blocks everything until the alert is dismissed. It is outside the Peerbit layer and was left as it is.
 - **Not tested:** machines on different networks, more than three devices, a mobile browser, and a real browser restart on the upgraded packages.
