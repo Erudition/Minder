@@ -318,7 +318,7 @@ Also seen in this run, with a fresh Firefox profile and intact storage: a newcom
 Run on 2026-12-30 and 31. Two branches came out of it, both on origin and neither merged into `master`:
 
 - `fix/peerbit-live-updates` (d0a33287): twelve commits on top of `fix/peerbit-append-ack-reconnect`. Glue only, on the packages `master` uses.
-- `upgrade/peerbit` (76d914b2): the Peerbit packages to their current versions, one commit on top of that branch.
+- `upgrade/peerbit` (9c78939f): the Peerbit packages to their current versions, plus a toast in place of the page's modal error alert. Two commits on top of that branch.
 
 ### Correction: entries did arrive, the page was never told
 
@@ -390,7 +390,7 @@ Two changes, both in the build and the worker. The new `peerbit` creates its ind
 
 The first start of the upgraded worker on the main profile, with a second page attached to the same worker at that moment, stayed on a loading screen for 120 s with no list. The next start took 1 s with everything recovered. It did not happen in two deliberate transitions, on a fresh profile and on the main profile, nor when the worker was restarted with two pages attached.
 
-The likely cause is the page's global error handler, which shows any uncaught error as a modal `alert`. A modal dialog blocks the page until it is dismissed, and nobody dismissed it. Later in the day a defect of mine threw an uncaught error every thirty seconds and produced exactly this picture: a page that answered nothing. The defect is fixed and the handlers added since cannot throw, but the alert handler is still in place.
+The likely cause is the page's global error handler, which shows any uncaught error as a modal `alert`. A modal dialog blocks the page until it is dismissed, and nobody dismissed it. Later in the day a defect of mine threw an uncaught error every thirty seconds and produced exactly this picture: a page that answered nothing. The defect is fixed and the handlers added since cannot throw. The alert handler itself is replaced on `upgrade/peerbit` (9c78939f): an uncaught error is logged and shown as a toast, at most one per ten seconds, and unhandled rejections are reported the same way. Checked by throwing both on the page: it kept answering and stored its next append.
 
 ### Three findings about the page and its worker
 
@@ -410,5 +410,5 @@ The likely cause is the page's global error handler, which shows any uncaught er
 - **Opening a stored program is sometimes slow.** Usually 0.1 s; 7 s to 33 s at times on the un-upgraded packages, with the time inside the shared log's own startup, which talks to the network. It became more frequent as the session went on. On the upgraded packages the open took 0.1 s to 2 s in seven starts. The list came back in every case.
 - **Relay latency for a newcomer.** The program block has taken 5 s to over 30 s through the public relays, so a recipient may wait half a minute for a list. The bound is 60 s with a message from 10 s.
 - **A holder turning unreachable.** Suspected relay reservations. A holder whose worker had run for 22 minutes was still reachable on 2026-12-31 and reported four relay addresses. The original failures were against a worker about twice that age, so it is neither reproduced nor explained.
-- **The page's global error handler is a modal alert.** Any uncaught error on the page blocks everything until the alert is dismissed. It is outside the Peerbit layer and was left as it is.
+- **The page's global error handler is a modal alert** on `master` and on `fix/peerbit-live-updates`: any uncaught error blocks everything until it is dismissed. On `upgrade/peerbit` it is a toast.
 - **Not tested:** machines on different networks, more than three devices, a mobile browser, and a real browser restart on the upgraded packages.

@@ -45,4 +45,4 @@ Notes:
 - When testing a cold start, make sure the worker was really stopped. Unregistering it and reloading the page no longer does that. The procedure is in `docs/peerbit-learnings.md`.
 - A page must notice when the browser replaces or stops its worker, and reconnect. It reconnects on `controllerchange` and checks its channel every fifteen seconds. Do not remove either.
 - The worker must not hold more than one pending `waitUntil`, and must release it when a page reports a waiting successor. A pending lifetime extension keeps a new build's worker from activating.
-- An uncaught error on the page is shown as a modal alert, which blocks everything until it is dismissed. A handler in `www/index.ts` must never let an error escape.
+- A handler in `www/index.ts` must never let an error escape. On `master` and the fix branches an uncaught error becomes a modal alert that blocks everything until it is dismissed. `upgrade/peerbit` shows a toast instead.
