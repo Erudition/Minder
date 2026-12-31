@@ -13,7 +13,9 @@ import { IndexedDBStore } from "./minder-idb-store.js";
 
 // Refcount open MinderLog programs by address so concurrent channel opens
 // reuse one program instance and only close it once the last channel drops.
-const openPrograms: Map<string, { program: MinderLog; refs: number; channels: Set<CanonicalChannel> }> = new Map();
+// `detach` holds the removal functions for the listeners on the program's
+// log. They are attached once per program instance and run on release.
+const openPrograms: Map<string, { program: MinderLog; refs: number; channels: Set<CanonicalChannel>; detach: Array<() => void>; evCount: number }> = new Map();
 
 // Head-hash persistence. The service worker cannot install OPFS sqlite3_vfs
 // (no COOP/COEP headers → no SharedArrayBuffer/Atomics), so @peerbit's
@@ -90,6 +92,15 @@ const releaseProgram = async (key: string, port: CanonicalChannel): Promise<void
 	console.log(`RELEASED PROGRAM PORT FOR KEY ${key}. REMAINING CHANNELS: ${existing.channels.size}`);
 	if (existing.refs > 0) return;
 	openPrograms.delete(key);
+	// The program instance is going away. Take its listeners off the log first,
+	// so that reopening the program does not leave the old ones behind.
+	for (const off of existing.detach) {
+		try {
+			off();
+		} catch (e) {
+			console.error(`Failed to detach a listener while releasing ${key}`, e);
+		}
+	}
 	await existing.program.close();
 };
 
@@ -141,8 +152,12 @@ const acquireProgram = async (
 	}
 	const storedKey = program.address.toString();
 	let entry = openPrograms.get(storedKey);
+	// Listeners go on the program's log once per program instance, not per
+	// acquire. A worker that stays alive sees a new acquire on every page load
+	// and reconnect, and listeners added each time would pile up.
+	const newInstance = !entry;
 	if (!entry) {
-		entry = { program, refs: 0, channels: new Set() };
+		entry = { program, refs: 0, channels: new Set(), detach: [], evCount: 0 };
 		openPrograms.set(storedKey, entry);
 	}
 	entry.refs += 1;
@@ -160,10 +175,13 @@ const acquireProgram = async (
 		if (lower && evts) {
 			await recoverHeadHashes(peer, storedKey, shared as any);
 			await persistHeadHashes(peer, storedKey, shared as any);
-			// Keep heads fresh on log changes so the next restart can recover.
-			const persist = () => { void persistHeadHashes(peer, storedKey, shared as any); };
-			for (const evName of ["replication:change", "replicator:join"]) {
-				evts.addEventListener?.(evName, persist);
+			if (newInstance) {
+				// Keep heads fresh on log changes so the next restart can recover.
+				const persist = () => { void persistHeadHashes(peer, storedKey, shared as any); };
+				for (const evName of ["replication:change", "replicator:join"]) {
+					evts.addEventListener?.(evName, persist);
+					entry.detach.push(() => evts.removeEventListener?.(evName, persist));
+				}
 			}
 		}
 	}
@@ -196,12 +214,17 @@ const acquireProgram = async (
 			const s = typeof pk === "string" ? pk : pk.toString ? pk.toString() : String(pk);
 			return s.length > 20 ? `${s.slice(0, 20)}...` : s;
 		};
-		let evCount = 0;
-		for (const evName of ["replication:change", "replicator:join", "replicator:leave", "replicator:mature"]) {
-			evts?.addEventListener?.(evName, (ev: any) => {
-				evCount++;
-				console.log(`DIAG[ev] ${evName} #${evCount} pk=${pkShort(ev?.detail?.publicKey)}`);
-			});
+		// Attached once per program instance and taken off again on release, like
+		// the persistence listeners above. The counter lives on the instance.
+		if (newInstance) {
+			for (const evName of ["replication:change", "replicator:join", "replicator:leave", "replicator:mature"]) {
+				const handler = (ev: any) => {
+					entry.evCount += 1;
+					console.log(`DIAG[ev] ${evName} #${entry.evCount} pk=${pkShort(ev?.detail?.publicKey)}`);
+				};
+				evts?.addEventListener?.(evName, handler);
+				entry.detach.push(() => evts?.removeEventListener?.(evName, handler));
+			}
 		}
 
 		const diag = async (tag: string) => {
@@ -217,7 +240,7 @@ const acquireProgram = async (
 					const repSet = await shared?.getReplicators?.();
 					reps = repSet ? `${repSet.size}` : "n/a";
 				} catch {}
-				console.log(`DIAG[${tag}] heads=${heads.length} toArray=${arr.length} replicators=${reps} evCount=${evCount}`);
+				console.log(`DIAG[${tag}] heads=${heads.length} toArray=${arr.length} replicators=${reps} evCount=${entry.evCount}`);
 			} catch (e) {
 				console.error(`DIAG[${tag}] error`, e);
 			}
