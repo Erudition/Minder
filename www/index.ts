@@ -567,7 +567,16 @@ async function startElmApp() {
             clearTimeout(stillLooking);
           }
         } else {
-          result = await peer.open(storedProgramAddress);
+          // Opening a locally held program usually takes a second or two, but it
+          // talks to the network and has taken half a minute. Say so after 10 s.
+          const stillStarting = setTimeout(() => {
+            updateLoadInfo("Starting the Peerbit host. This can take a moment on a slow connection.");
+          }, URL_SHARE_STILL_LOOKING_MS);
+          try {
+            result = await peer.open(storedProgramAddress);
+          } finally {
+            clearTimeout(stillStarting);
+          }
         }
         console.log("RELOAD DEBUG: Opened stored address result:", result);
       } else if (programAddressFromUrl) {
