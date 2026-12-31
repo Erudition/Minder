@@ -141,11 +141,13 @@ const recoverHeadHashes = async (_peer: any, addressKey: string, shared: any): P
 const releaseProgram = async (key: string, port: CanonicalChannel): Promise<void> => {
 	const existing = openPrograms.get(key);
 	if (!existing) return;
-	existing.channels.delete(port);
+	// Each channel counts once, whether it is released explicitly or by closing.
+	if (!existing.channels.delete(port)) return;
 	existing.refs -= 1;
 	console.log(`RELEASED PROGRAM PORT FOR KEY ${key}. REMAINING CHANNELS: ${existing.channels.size}`);
 	if (existing.refs > 0) return;
 	openPrograms.delete(key);
+	console.log(`CLOSED PROGRAM ${key}: no page is using it`);
 	// The program instance is going away. Take its listeners off the log first,
 	// so that reopening the program does not leave the old ones behind.
 	for (const off of existing.detach) {

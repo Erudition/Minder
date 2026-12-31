@@ -103,6 +103,15 @@ const URL_SHARE_DATA_MAX_WAIT_MS = 3 * 60_000; // never wait longer than this in
 const URL_SHARE_OPEN_TIMEOUT_MS = 60_000;
 // After this long the page says it is still looking, so the wait is not silent.
 const URL_SHARE_STILL_LOOKING_MS = 10_000;
+// The worker's host closes a control connection that has been idle for two
+// minutes, which is how a page that has gone away releases its program. This
+// ping keeps a live page's connection active. It is separate from the worker
+// keep-alive, which does not travel over the canonical port. Failures are left
+// to the page's own reconnect logic.
+const PORT_KEEPALIVE_MS = 20_000;
+const startPortKeepAlive = (client: any): void => {
+  client?.startKeepAlive?.({ intervalMs: PORT_KEEPALIVE_MS, closeOnFail: false });
+};
 // The browser stops the service worker after about 30 s without a message
 // addressed to it, and the page's channel then leads nowhere. A message posted
 // through navigator.serviceWorker.controller keeps it alive, so the page sends
@@ -264,6 +273,7 @@ async function startElmApp() {
       return;
     }
     let peer = await PeerbitCanonicalClient.create(client, { adapters: [minderLogAdapter] });
+    startPortKeepAlive(client);
     updateLoadInfo("Opening MinderLog");
     let proxy: MinderLogProxy | undefined;
     let result: any;
@@ -339,6 +349,7 @@ async function startElmApp() {
       if (!nextClient) throw new Error("Connecting to the service worker failed");
       client = nextClient;
       peer = await PeerbitCanonicalClient.create(client, { adapters: [minderLogAdapter] });
+      startPortKeepAlive(client);
       if (!storedProgramAddress) throw new Error("No program address to reopen");
       const reopened = await peer.open(storedProgramAddress);
       proxy = reopened?.proxy || reopened;
@@ -634,6 +645,9 @@ async function startElmApp() {
           }
           entries = next;
           console.log("URL-SHARE: waiting for replicated data, entries:", entries.length);
+          updateLoadInfo(
+            `Received ${entries.length} ${entries.length === 1 ? "entry" : "entries"} of the shared program so far. Still receiving.`,
+          );
         }
         if (entries.length === 0) {
           console.warn("URL-SHARE: no data within", URL_SHARE_DATA_WAIT_MS, "ms; program address does not exist from the receiver's perspective");

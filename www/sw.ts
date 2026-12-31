@@ -97,7 +97,10 @@ self.addEventListener('message', (event: any) => {
 				const peer = await (await runtimePromise).peer()
 				const connections = peer.libp2p?.getConnections?.() ?? []
 				const short = (p: any) => '…' + String(p).slice(-6)
-				console.log(`DEBUG peer=${short(peer.peerId)} connections=${connections.length} ` + connections.map((c: any) => `${short(c.remotePeer)}(${c.direction})`).join(' '))
+				// A browser peer can only be reached through a relay reservation, which
+				// shows up as a circuit address among its own addresses.
+				const addrs: string[] = (peer.getMultiaddrs?.() ?? []).map((a: any) => String(a))
+				console.log(`DEBUG peer=${short(peer.peerId)} addrs=${addrs.length} circuit=${addrs.filter((a) => a.includes('p2p-circuit')).length} connections=${connections.length} ` + connections.map((c: any) => `${short(c.remotePeer)}(${c.direction})`).join(' '))
 				console.log(`DEBUG programs=` + JSON.stringify(await describeOpenPrograms()))
 			} catch (e: any) {
 				console.log("DEBUG error " + String(e?.message || e))
@@ -119,7 +122,11 @@ self.addEventListener('message', (event: any) => {
 						hostPromise = (async () => {
 							const runtime = await getRuntime()
 							console.log("SW: Creating CanonicalHost...");
-							const host = new CanonicalHost(runtime)
+							// A page that has gone away cannot say so: its port just stops.
+							// The host closes a control connection that has been idle this
+							// long, which releases the page's program. Two minutes, because
+							// a browser may wake a hidden tab's timers only once a minute.
+							const host = new CanonicalHost(runtime, { idleTimeoutMs: 2 * 60_000 })
 							console.log("SW: Registering module...");
 							host.registerModule(minderLogModule)
 							console.log("SW: Host created, registering module done");
