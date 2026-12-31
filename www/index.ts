@@ -122,6 +122,13 @@ const SW_KEEPALIVE_MS = 20_000;
 const SW_KEEPALIVE_OP = "__minder_keepalive";
 // Nothing heard from the service worker for this long suggests it was stopped.
 const SW_SILENCE_MS = 40_000;
+// How often a page that is open asks its worker whether its channel still works,
+// and how long that question may take.
+const LIVENESS_CHECK_MS = 15_000;
+const LIVENESS_TIMEOUT_MS = 12_000;
+// A locally held program usually opens in a second, but the call never returns at
+// all if the channel dies under it, so it is bounded and tried again.
+const STORED_OPEN_TIMEOUT_MS = 45_000;
 // Ops that could not be appended are kept, also across reloads, together with
 // the program they belong to.
 const PENDING_OPS_KEY = "minder-pending-ops";
@@ -219,6 +226,27 @@ async function startElmApp() {
         console.error("SW registration failed:", e);
         return undefined;
       });
+      // Pick up a new build on every load. A worker that has installed but is
+      // waiting for the old one's pages to go away is told to take over; the
+      // page reconnects when the browser hands it to the new worker.
+      if (registration) {
+        // The old worker must also let go: a pending lifetime extension of its
+        // own keeps the new one from activating.
+        const takeOver = (): void => {
+          registration.waiting?.postMessage("SKIP_WAITING");
+          navigator.serviceWorker.controller?.postMessage({ op: "__minder_handover" });
+        };
+        registration.addEventListener("updatefound", () => {
+          // Keep the worker itself: once it is installed it has left the
+          // registration's `installing` slot for its `waiting` one.
+          const worker = registration.installing;
+          worker?.addEventListener("statechange", () => {
+            if (worker.state === "installed") takeOver();
+          });
+        });
+        takeOver();
+        void registration.update().catch(() => undefined);
+      }
       const swReady = await Promise.race([
         navigator.serviceWorker.ready.catch((e) => {
           console.error("navigator.serviceWorker.ready failed:", e);
@@ -506,6 +534,55 @@ async function startElmApp() {
     await loadPendingOps();
     if (pending.ops.length > 0) needsLogRead = true;
     setInterval(keepServiceWorkerAlive, SW_KEEPALIVE_MS);
+
+    // A page that stays open has no other way to notice that the browser gave it
+    // a different worker, which is what an update does, or stopped the old one.
+    // Its channel just goes quiet: the list stays as it was, the keep-alive keeps
+    // the new worker alive with no program in it, and nothing is served to other
+    // devices. The page would only find out on its next append or on returning
+    // to the foreground.
+    // The browser reports a change of controller. And every thirty seconds the
+    // page asks its worker for the log's length, which only works while this
+    // page's channel and the program are alive. Either one means reconnect.
+    let hadController = Boolean(navigator.serviceWorker.controller);
+    // True until the program has been opened for the first time. The startup
+    // handles a dead channel itself, by bounding its open and reconnecting.
+    // A worker replacement during the startup ends that wait at once.
+    let startupOpen = true;
+    let endStartupWait: (() => void) | undefined;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      // The first controller of a page is the one it just connected to.
+      if (!hadController) {
+        hadController = true;
+        return;
+      }
+      if (startupOpen) {
+        console.log("The service worker was replaced during startup; the startup will reconnect.");
+        endStartupWait?.();
+        return;
+      }
+      console.log("The service worker was replaced; reconnecting.");
+      void reconnect().then(() => refreshFromLog()).catch(reportAppendFailure);
+    });
+    // Nothing in here may throw: an uncaught error on this page is shown as a
+    // modal alert, which blocks everything until it is dismissed.
+    setInterval(() => {
+      if (!proxy || reconnecting) return;
+      void (async () => {
+        try {
+          // Whether the log holds a given hash. The address is a well-formed
+          // hash the log will not have as an entry, so the answer is a plain
+          // false after a round trip that only succeeds while the channel works.
+          const answer = storedProgramAddress ? proxy.log.has(storedProgramAddress) : proxy.log.toArray();
+          await withTimeout(answer, LIVENESS_TIMEOUT_MS, "No answer from the service worker");
+          lastHeardFromSw = Date.now();
+        } catch (error) {
+          console.warn("The service worker did not answer; reconnecting.", error);
+          await reconnect();
+          await refreshFromLog();
+        }
+      })().catch(reportAppendFailure);
+    }, LIVENESS_CHECK_MS);
     // Coming back to the foreground is the one moment the page can count on
     // after it has been hidden or frozen: reconnect if the channel went quiet,
     // send anything still pending, then bring the list up to date.
@@ -571,13 +648,35 @@ async function startElmApp() {
         } else {
           // Opening a locally held program usually takes a second or two, but it
           // talks to the network and has taken half a minute. Say so after 10 s.
-          const stillStarting = setTimeout(() => {
-            updateLoadInfo("Starting the Peerbit host. This can take a moment on a slow connection.");
-          }, URL_SHARE_STILL_LOOKING_MS);
-          try {
-            result = await peer.open(storedProgramAddress);
-          } finally {
-            clearTimeout(stillStarting);
+          // The call never returns at all if the channel dies under it, which is
+          // what a worker replacement does, so it is bounded and, if it fails,
+          // tried again on a fresh connection.
+          for (let attempt = 1; ; attempt += 1) {
+            const stillStarting = setTimeout(() => {
+              updateLoadInfo("Starting the Peerbit host. This can take a moment on a slow connection.");
+            }, URL_SHARE_STILL_LOOKING_MS);
+            // Ends early if the worker is replaced under it.
+            const replaced = new Promise<never>((_, reject) => {
+              endStartupWait = () => reject(new Error("The service worker was replaced"));
+            });
+            try {
+              result = await withTimeout(
+                Promise.race([peer.open(storedProgramAddress), replaced]),
+                STORED_OPEN_TIMEOUT_MS,
+                `Timed out opening the stored program ${storedProgramAddress}`,
+              );
+              break;
+            } catch (error) {
+              if (attempt >= 3) throw error;
+              console.warn("Opening the stored program failed; reconnecting to try again.", error);
+              await reconnect();
+              // The reconnect has opened the program on the new connection.
+              result = proxy;
+              break;
+            } finally {
+              endStartupWait = undefined;
+              clearTimeout(stillStarting);
+            }
           }
         }
         console.log("RELOAD DEBUG: Opened stored address result:", result);
@@ -615,6 +714,9 @@ async function startElmApp() {
       if (result?.address) {
         const programAddress = result.address.toString();
         await Preferences.set({ key: PROGRAM_ADDRESS_KEY, value: programAddress }).catch(() => {});
+        // Remember it for this page too, so a reconnect can reopen the program.
+        // A profile created with Start from Scratch never set it before.
+        storedProgramAddress = programAddress;
         console.log("RELOAD DEBUG: Program address is:", programAddress);
         // Surface the program address so it can be shared with another browser
         // via ?program=<address> (cross-browser sync).
@@ -623,6 +725,7 @@ async function startElmApp() {
         console.log("RELOAD DEBUG: Share URL for other browser:", shareUrl);
       }
       proxy = result?.proxy || result;
+      startupOpen = false;
       lastHeardFromSw = Date.now();
 
       // Ops saved for a different program stay in storage for that program.
