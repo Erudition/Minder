@@ -88,7 +88,12 @@ function updateLoadInfo(message : string) : void {
 updateLoadInfo("Starting JS");
 
 const PROGRAM_ADDRESS_KEY = "minder-peerbit-program-address";
-const URL_SHARE_DATA_WAIT_MS = 20_000; // 20 seconds for head exchange on cross-browser ?program= shares
+const URL_SHARE_DATA_WAIT_MS = 20_000; // no entry at all within this time: a share URL is treated as not found
+// Once entries have started to arrive, keep waiting while their number keeps
+// growing. A longer history can take a while to come across, and the old check
+// gave up on it while the data was still on its way.
+const URL_SHARE_DATA_IDLE_MS = 10_000; // stop waiting this long after the last new entry
+const URL_SHARE_DATA_MAX_WAIT_MS = 3 * 60_000; // never wait longer than this in total
 // Upper bound on opening a shared program whose block has to come from a peer.
 // The slowest observed fetch with the holder online took about 22 seconds. The
 // page enforces this itself: the library's timeout does not cover the time
@@ -601,15 +606,23 @@ async function startElmApp() {
       }
 
       // URL-share (cross-browser): the program address must actually deliver its
-      // data via peering. If nothing arrives within a bounded window, the address
-      // effectively does not exist — surface the explicit error instead of a
-      // silently blank task list (which would look like an implicit fresh program).
+      // data via peering. If nothing at all arrives, the address effectively does
+      // not exist: show the error instead of a silently blank list, which would
+      // look like an implicit fresh program. Once entries have started to arrive,
+      // keep waiting while their number keeps growing. Whatever has arrived when
+      // the wait ends is shown; later arrivals are picked up by the join listener.
       if (programAddressFromUrl && proxy) {
-        const deadline = Date.now() + URL_SHARE_DATA_WAIT_MS;
+        const startedAt = Date.now();
+        const latestAt = startedAt + URL_SHARE_DATA_MAX_WAIT_MS;
+        let waitUntil = startedAt + URL_SHARE_DATA_WAIT_MS;
         let entries = await proxy.log.toArray();
-        while (entries.length === 0 && Date.now() < deadline) {
+        while (Date.now() < Math.min(waitUntil, latestAt)) {
           await new Promise((resolve) => setTimeout(resolve, 1000));
-          entries = await proxy.log.toArray();
+          const next = await proxy.log.toArray();
+          if (next.length > entries.length) {
+            waitUntil = Date.now() + URL_SHARE_DATA_IDLE_MS;
+          }
+          entries = next;
           console.log("URL-SHARE: waiting for replicated data, entries:", entries.length);
         }
         if (entries.length === 0) {
