@@ -39,7 +39,8 @@ self.addEventListener('error', (e: Event) => console.error('SW Global Error:', e
 self.addEventListener('unhandledrejection', (e: PromiseRejectionEvent) => console.error('SW Unhandled Rejection:', e.reason));
 
 import { CanonicalHost, PeerbitCanonicalRuntime } from '@peerbit/canonical-host'
-import { minderLogModule } from './minder-log-host-module.js'
+import { create as createSimpleIndexer } from '@peerbit/indexer-simple'
+import { describeOpenPrograms, minderLogModule } from './minder-log-host-module.js'
 import { IndexedDBStore } from './minder-idb-store.js'
 
 // Storage backends for the Peerbit host. A directory-based peer cannot run
@@ -55,10 +56,94 @@ const peerStorageOptions = {
   keychainStoreFactory: idbStoreFactory("minder-peerbit-keychain"),
 };
 
+let runtimePromise: Promise<any> | undefined
 let hostPromise: Promise<any> | undefined
 
+// The runtime holds the Peerbit peer and is created once per worker. It lives
+// in its own promise so a diagnostic request can look at the peer before any
+// page has connected.
+const getRuntime = () => (runtimePromise ??= (async () => {
+	console.log("SW: Creating PeerbitCanonicalRuntime...");
+	// The default indexer is backed by sqlite compiled to wasm. It cannot start
+	// in a service worker: from @peerbit/indexer-sqlite3 3.0.26 on it loads its
+	// glue with a dynamic import(), which browsers forbid here, and before that
+	// it failed to install its OPFS layer and fell back to memory anyway. The
+	// plain in-memory index gives the same result without the wasm. The host
+	// module rebuilds the index from IndexedDB after a restart.
+	return new PeerbitCanonicalRuntime({
+		peerOptions: { bootstrapRecovery: true, storage: peerStorageOptions, indexer: () => createSimpleIndexer() },
+	})
+})().catch(async (e) => {
+	console.error("SW: runtime creation failed:", e);
+	runtimePromise = undefined;
+	throw e;
+}))
+
+// How long the worker stays alive after a keep-alive message. Browsers cap a
+// waitUntil lifetime at five minutes.
+const SW_LIFETIME_MS = 4 * 60 * 1000
+
+// A pending lifetime extension keeps this worker's successor from activating,
+// even one that called skipWaiting(). So only one extension is pending at a
+// time: each keep-alive releases the previous one. And when a page sees a new
+// worker waiting, it tells this worker to let go.
+let releaseLifetime: (() => void) | undefined
+let handingOver = false
+
 self.addEventListener('message', (event: any) => {
-  console.log("SW Message Received:", event.data);
+	// A page that finds this worker waiting asks it to take over, in case the
+	// skipWaiting() at the top did not take.
+	if (event.data === 'SKIP_WAITING') {
+		self.skipWaiting()
+		return
+	}
+	// The keep-alive and the diagnostic request are housekeeping; keep them out of the log.
+	if (event.data?.op !== '__minder_keepalive' && event.data?.op !== '__minder_debug') console.log("SW Message Received:", event.data);
+	// Stay alive for a while after each keep-alive. A page in a background tab
+	// has its timers throttled and may send only once a minute, which is longer
+	// than the idle timeout, so the message alone is not enough to keep this
+	// worker running between two of them.
+	if (event.data?.op === '__minder_handover') {
+		console.log("SW: a new worker is waiting; letting go")
+		handingOver = true
+		releaseLifetime?.()
+		releaseLifetime = undefined
+		return
+	}
+	if (event.data?.op === '__minder_keepalive' && typeof event.waitUntil === 'function') {
+		if (handingOver) return
+		releaseLifetime?.()
+		event.waitUntil(
+			new Promise<void>((resolve) => {
+				releaseLifetime = resolve
+				setTimeout(resolve, SW_LIFETIME_MS)
+			}),
+		)
+	}
+	// Diagnostic: report this worker's peer, its open connections, and what each
+	// open program sees as replicators. The answer goes out through the console
+	// mirror, so the page that asked can read it.
+	if (event.data?.op === '__minder_debug') {
+		event.waitUntil((async () => {
+			if (!runtimePromise) {
+				console.log("DEBUG no runtime in this worker yet");
+				return
+			}
+			try {
+				const peer = await (await runtimePromise).peer()
+				const connections = peer.libp2p?.getConnections?.() ?? []
+				const short = (p: any) => '…' + String(p).slice(-6)
+				// A browser peer can only be reached through a relay reservation, which
+				// shows up as a circuit address among its own addresses.
+				const addrs: string[] = (peer.getMultiaddrs?.() ?? []).map((a: any) => String(a))
+				console.log(`DEBUG peer=${short(peer.peerId)} addrs=${addrs.length} circuit=${addrs.filter((a) => a.includes('p2p-circuit')).length} connections=${connections.length} ` + connections.map((c: any) => `${short(c.remotePeer)}(${c.direction})`).join(' '))
+				console.log(`DEBUG programs=` + JSON.stringify(await describeOpenPrograms()))
+			} catch (e: any) {
+				console.log("DEBUG error " + String(e?.message || e))
+			}
+		})())
+		return
+	}
 	if (
 		event.data?.op === '__peerbit_canonical_connect__' ||
 		event.data?.__peerbit_canonical_connect__ === true
@@ -71,16 +156,21 @@ self.addEventListener('message', (event: any) => {
 				try {
 					if (!hostPromise) {
 						hostPromise = (async () => {
-							console.log("SW: Creating PeerbitCanonicalRuntime...");
-							const runtime = new PeerbitCanonicalRuntime({ peerOptions: { bootstrapRecovery: true, storage: peerStorageOptions } })
+							const runtime = await getRuntime()
 							console.log("SW: Creating CanonicalHost...");
-							const host = new CanonicalHost(runtime)
+							// A page that has gone away cannot say so: its port just stops.
+							// The host closes a control connection that has been idle this
+							// long, which releases the page's program. Two minutes, because
+							// a browser may wake a hidden tab's timers only once a minute.
+							const host = new CanonicalHost(runtime, { idleTimeoutMs: 2 * 60_000 })
 							console.log("SW: Registering module...");
 							host.registerModule(minderLogModule)
 							console.log("SW: Host created, registering module done");
 							return host
 						})().catch(async (e) => {
               console.error("SW: hostPromise failed:", e);
+              // Let the next connect start over instead of inheriting the failure.
+              hostPromise = undefined;
               try {
                 const allClients = await self.clients.matchAll({ includeUncontrolled: true, type: 'window' });
                 for (const c of allClients) {

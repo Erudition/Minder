@@ -99,29 +99,32 @@ importers:
         specifier: link:../nativescript-plugins/packages/local-notifications
         version: link:../nativescript-plugins/packages/local-notifications
       '@peerbit/any-store':
-        specifier: 2.2.13
-        version: 2.2.13
+        specifier: 2.2.21
+        version: 2.2.21
       '@peerbit/canonical-client':
-        specifier: ^1.1.43
-        version: 1.1.43
+        specifier: 1.1.76
+        version: 1.1.76
       '@peerbit/canonical-host':
-        specifier: ^1.0.53
-        version: 1.0.53(react-native@0.86.0(@babel/core@7.29.0)(react@19.2.8))
+        specifier: 1.0.96
+        version: 1.0.96(react-native@0.86.0(@babel/core@7.29.0)(react@19.2.8))
       '@peerbit/canonical-transport':
-        specifier: ^1.0.0
-        version: 1.0.0
+        specifier: 1.0.1
+        version: 1.0.1
+      '@peerbit/indexer-simple':
+        specifier: 1.3.2
+        version: 1.3.2
       '@peerbit/log':
-        specifier: 6.2.10
-        version: 6.2.10
+        specifier: 6.2.47
+        version: 6.2.47
       '@peerbit/program':
-        specifier: 6.0.40
-        version: 6.0.40
+        specifier: 6.0.73
+        version: 6.0.73
       '@peerbit/shared-log':
-        specifier: 13.2.15
-        version: 13.2.15
+        specifier: 16.0.50
+        version: 16.0.50
       '@peerbit/shared-log-proxy':
-        specifier: ^2.0.59
-        version: 2.0.59(react-native@0.86.0(@babel/core@7.29.0)(react@19.2.8))
+        specifier: 2.0.135
+        version: 2.0.135(react-native@0.86.0(@babel/core@7.29.0)(react@19.2.8))
       '@triniwiz/nativescript-toasty':
         specifier: ^4.1.3
         version: 4.1.3
@@ -174,8 +177,8 @@ importers:
         specifier: ^1.0.6
         version: 1.0.7
       peerbit:
-        specifier: 5.3.12
-        version: 5.3.12(react-native@0.86.0(@babel/core@7.29.0)(react@19.2.8))
+        specifier: 5.4.16
+        version: 5.4.16(react-native@0.86.0(@babel/core@7.29.0)(react@19.2.8))
       pnpm:
         specifier: ^8.5.0
         version: 8.15.9
@@ -193,8 +196,8 @@ importers:
         specifier: ^0.2.2
         version: 0.2.2(esbuild@0.17.19)
       '@libp2p/interface':
-        specifier: 3.2.5
-        version: 3.2.5
+        specifier: ^3.5.0
+        version: 3.5.0
       '@nativescript/android':
         specifier: ^8.5.0
         version: 8.9.2
@@ -910,12 +913,6 @@ packages:
   '@chainsafe/is-ip@2.1.0':
     resolution: {integrity: sha512-KIjt+6IfysQ4GCv66xihEitBjvhU/bixbbbFxdJ1sqCp4uJ0wuZiYBPhksZoy4lfaF0k9cwNzY5upEW/VWdw3w==}
 
-  '@chainsafe/libp2p-noise@17.0.0':
-    resolution: {integrity: sha512-vwrmY2Y+L1xYhIDiEpl61KHxwrLCZoXzTpwhyk34u+3+6zCAZPL3GxH3i2cs+u5IYNoyLptORdH17RKFXy7upA==}
-
-  '@chainsafe/libp2p-yamux@8.0.1':
-    resolution: {integrity: sha512-pJsqmUg1cZRJZn/luAtQaq0uLcVfExo51Rg7iRtAEceNYtsKUi/exfegnvTBzTnF1CGmTzVEV3MCLsRhqiNyoA==}
-
   '@chainsafe/netmask@2.0.0':
     resolution: {integrity: sha512-I3Z+6SWUoaljh3TBzCnCxjlUyN8tA+NAk5L6m9IxvCf1BENQTePzPMis97CoN/iMW1St3WN+AWCCRp+TTBRiDg==}
 
@@ -1573,53 +1570,62 @@ packages:
   '@leichtgewicht/ip-codec@2.0.5':
     resolution: {integrity: sha512-Vo+PSpZG2/fmgmiNzYK9qWRh8h/CHrwD0mo1h1DzL4yzHNSfWYujGTYsWGreD000gcgmZ7K4Ys6Tx9TxtsKdDw==}
 
-  '@libp2p/circuit-relay-v2@4.2.10':
-    resolution: {integrity: sha512-90dU1HGiJbW7jLnptAk1PjPyAS+2nixKtIaTQRrg6MrFfFTwfS0PE+Qt9tGWjcupkcJGfcezGPzQWwO7Xy4vww==}
+  '@libp2p/circuit-relay-v2@4.2.22':
+    resolution: {integrity: sha512-6TvZeh6BP8WdjHz9POlSFKtSxFSCN2TjyNO7zZWQ6eHsZd1VOFDAcH/N313i6vpf3JXFmptqbheZTNmB38stYw==}
 
-  '@libp2p/crypto@5.1.21':
-    resolution: {integrity: sha512-GipsBinthJuk7DpwthTUixZHSaKogcxm2glPCP0VkYkEpzZrfEvBEekRvlP5+1Ak8pReaHcz4gPKFA9X6MG0WQ==}
+  '@libp2p/crypto@5.2.2':
+    resolution: {integrity: sha512-eRXv0OvzU0pYKKLPsD7hDicnH2cGI3brt5Asj7kkHpiOUF203na/W74G+CIflBooVPzP4SvCI0ut33DiPUA3rA==}
 
-  '@libp2p/identify@4.1.11':
-    resolution: {integrity: sha512-HimVfx+Hu3nzLg85OHmMzSGCRxLWsirAlqKoETJt3/7xKQHs3HjSVU12D1xidn1OvWyQJ46HNYGGkLSqQQsndw==}
+  '@libp2p/identify@4.1.23':
+    resolution: {integrity: sha512-HYFU1BJgjnpgFJmxuC/LyuLJdKiUAHKDhehPSUxu+uUvcS2LQ3TgB12sYfcUK75bPXTSaGa5jug8LzxhlEh9Bw==}
 
-  '@libp2p/interface-internal@3.1.10':
-    resolution: {integrity: sha512-JABQ6iHSKsYT25I9UzY7LNrmqiJscgjgVTfKBuFBA58Q9i0zO+sqHzNi2zGl8qaDbxNpDwrwuHS6CCBW+VLa3A==}
+  '@libp2p/interface-internal@3.3.1':
+    resolution: {integrity: sha512-KQH42ej0P1q/4jZkN5m8R9ArJP2jTSjel6lyRF07No3zHRi3HBRKzxd99S1XXKxPZ1p2bn6A4qUlG4liEHS5kw==}
 
   '@libp2p/interface@3.2.5':
     resolution: {integrity: sha512-RdTchTdakBBc4ShKKsvoME/bJYsrCoVDpdYQVdd4TQ30TCb8QwWKGClqAtw7gfLNuaUKm41xz06kASW6AZpbDA==}
 
-  '@libp2p/keychain@6.1.5':
-    resolution: {integrity: sha512-NmNvzqCQWtuo9KmQITsPyWFLzQaRQHPHfMpwFuiToHLxmdKemjb8Jgr+yjWT3QqyRDXncjrkMOq9OEoTETsdmA==}
+  '@libp2p/interface@3.5.0':
+    resolution: {integrity: sha512-G3UZ2QuJvWSkNgc7A2pAtCxyy13sBiDPUv4ymwCZHasd8wSocmIx5fMVBLzSg/kUf3ouDz3VZXT0pJQ2gb5KnA==}
 
-  '@libp2p/logger@6.2.11':
-    resolution: {integrity: sha512-zZ4m2EKyyRY2G8GAzmG/ZJm4CIqmaJucl5X7zTmGs1SXlb4Ayj4aP1vsaP/cVWadf/RuPWjgmIJP+Y/sZoE7Rg==}
+  '@libp2p/keychain@6.1.12':
+    resolution: {integrity: sha512-LeSUhn44ViaCGXWGLPF77PvR2JtSUYUs2ZaUnLSu2JU73AOhUMZT/jfHZG95pIovsto2BHj8S6L9IbPGmkhTVg==}
 
-  '@libp2p/multistream-select@7.0.25':
-    resolution: {integrity: sha512-xw+VSSVjtTVzcFA/ODftRGfcl6Edo+ippJBvwtvUpYTUTe90eko9W7dAainU2vufsqSZWqiHapm/co2zRWmALw==}
+  '@libp2p/logger@6.2.18':
+    resolution: {integrity: sha512-oXOwlG8tIvC33bzXcV6PjWuTmFXsQp6Hdcwn+A2tYUA7PeGCJGEvRV7xgziAYVnP27LcXVxtXxzkv9TCYM/M1Q==}
 
-  '@libp2p/peer-collections@7.0.25':
-    resolution: {integrity: sha512-34XvvkfVf7jR9J3b924f75d7bbF4deGnCx4ws+wixVysRigpI+uvsqptreEuDcsXuRPA1AIZYshCZEKeujz1Zw==}
+  '@libp2p/multistream-select@7.0.37':
+    resolution: {integrity: sha512-DJt06KGiHTKh5L7qIDy4ET29KMpOD37ftHnwZBqvs0A2UF1YfErUoXG7MlfjaYlWxUfH/83jsyIuqHSEwghAwA==}
 
-  '@libp2p/peer-id@6.0.13':
-    resolution: {integrity: sha512-A3sP3QUjunp7Wo5aGOkRsuYtGJZbLD4KPlHKObMam1fUCx+gHKnfyKeaWMQLkjeaUNETz9R6llquWyi41QzkLg==}
+  '@libp2p/noise@17.0.16':
+    resolution: {integrity: sha512-+rvpmWjE56C1ZKySaNd4SP6qB89NxqEzyjF/I0w6ZR4ZSxi5BavYNDK+SxAFRsxNaFiDCBZidu9zJjkJggIzmA==}
 
-  '@libp2p/peer-record@9.0.14':
-    resolution: {integrity: sha512-MFMJ+O9DJTYvHcjam2JN6U7enV5EvSlT+h5c2h3NNBW9L/tc6P3qNZOjq8WcTJxNi+U/5zRi4bVVsYa9qXTQyA==}
+  '@libp2p/peer-collections@7.0.37':
+    resolution: {integrity: sha512-zgUDXA2YxbTs4LH+4lEkXxK59+LR20GA4rhgliHaluBxD2NeyM8F26xYTGOG0ZYLPB+dDgJZU3ywRcwep0m4Bg==}
 
-  '@libp2p/peer-store@12.0.25':
-    resolution: {integrity: sha512-h5vaTXk+vj/rfC6k9licH8CnuOwAk+u1DHMQcz12Xs5ariWLuN2xbdc7qFZwEkR9WAuxZjKODP3wdfMxSRHdMA==}
+  '@libp2p/peer-id@6.0.20':
+    resolution: {integrity: sha512-dac/WcEOeOllhmmxDvam8WWM+IMfUqqgLx/c1+gQY+lC9iyfDtE1W6hKxhrTF3k+pYY5AnUhLG3shyaOjVQMQQ==}
 
-  '@libp2p/tcp@11.0.25':
-    resolution: {integrity: sha512-Qv68uvb2i2MeP4AQKpZchddaGLWDNPj7QsU3CFlHJSSdTbApUBOg7mnJu5B8Gn0ArpwN477ZwRtMCYjtj8+YSw==}
+  '@libp2p/peer-record@9.0.21':
+    resolution: {integrity: sha512-8xlulQCvCm9O0fhpT8um21EovkW6Rc6LF+O04Sg/ktg3Nrd30ea7vu21w5fNuIJqXsS0zBPf1G4elmCyX2Op6A==}
 
-  '@libp2p/utils@7.3.1':
-    resolution: {integrity: sha512-kIV7Nrtn8mMephggO+xFD75sIRH7birJyfhOlGnprRLKjE8Ots5rsSqTjlrjLhrJxhxO71F+UOSyVAkqxi+d4w==}
+  '@libp2p/peer-store@12.0.39':
+    resolution: {integrity: sha512-jDMWSavHyntZ7HkfZ1gf5NgT1Zgn6muA2XAv7uyIaFzeRuZ9aGxJ9pjkpEqgihGopo4aSzxTwaKA6vxK7ha4fQ==}
 
-  '@libp2p/webrtc@6.0.28':
-    resolution: {integrity: sha512-UayKxGoA0M2x1BkkI5QeJ8GhHAud6zLuYleY3YPBizXl3m2qyBp4ayOXyLAs1F2aDYNGy4n006T5C5ttAPwznw==}
+  '@libp2p/tcp@11.0.37':
+    resolution: {integrity: sha512-ga1e3X2c6faJLGWtds2NpprS/M2QL7QwfCwr7Tz+HxfGXh0YGMeologQvLvG0h+RojRe4KGPk7Kn0Iz8z9GY6Q==}
 
-  '@libp2p/websockets@10.1.18':
-    resolution: {integrity: sha512-wviGyNQUOkuIlHMDvkRGcmtw4eV18sbY8rHVdyVkrns8kDwgnDl6qevoZAgYV+Ao+tJYUp1jnrNZYWDPNDY9+g==}
+  '@libp2p/utils@7.4.9':
+    resolution: {integrity: sha512-0CGkOJKhnocflr50rjpn/N3v7MTkPx8/8sjdsgGBSXVjddc4jkAfVAzPlLlTyvCKELbsGq2X5dQtwJo3oIcCCQ==}
+
+  '@libp2p/webrtc@6.1.0':
+    resolution: {integrity: sha512-fEwM34KUzKHB3vvLhiExSG5ZtQFY6If8zRedt9JgNS1+Tcfgy0glN2WeqlGGjxOJUVnP3tqn7xTg7xJ9ebNPvA==}
+
+  '@libp2p/websockets@10.1.31':
+    resolution: {integrity: sha512-g53V39mIcjqKWgV5HHeoTS8g2mGec5Wtp0IcHF6gVzPT/8xVLSJ+wyZJcAWPHYsghytbLbI01Ybh2i2w/w7fOw==}
+
+  '@libp2p/yamux@8.0.16':
+    resolution: {integrity: sha512-tsquzCYjF++pjPxH5SF2dVDBnbcvxjZzwZGZDGx86bitXwE9634a3GexmKKy6YGjYQPyaAzC4pRmbZfXSyhbZQ==}
 
   '@mattpiz/elm-test-rs-darwin-arm64@3.0.0-1':
     resolution: {integrity: sha512-+8pzcj2CK8NUElWvI4NUwCtn1doLk05NjFRXS9nUluGzgoImy9wwQPLtla5DWgdYOL70UufkwfxJN+0qaQMEpg==}
@@ -1721,6 +1727,55 @@ packages:
   '@noble/hashes@2.2.0':
     resolution: {integrity: sha512-IYqDGiTXab6FniAgnSdZwgWbomxpy9FtYvLKs7wCUs2a8RkITG+DFGO1DM9cr+E3/RgADRpFjrKVaJ1z6sjtEg==}
     engines: {node: '>= 20.19.0'}
+
+  '@node-datachannel/android-arm64@0.33.7':
+    resolution: {integrity: sha512-Ts3cJMNIIzPh4Z3gowWsy0PUT+Xc/k33E9VuDcB011GyLl8nbi/Il15GrAAn+kRC6YmlvF/VvvWKTwXJCYVyyw==}
+    cpu: [arm64]
+    os: [android]
+
+  '@node-datachannel/darwin-arm64@0.33.7':
+    resolution: {integrity: sha512-w5Wepi1Q5315+2EZAakidBF4D1BOUdAvONU+T0YY+erTYzgf7+U7ZrN3xzr2gCS55L87zlpSk0KGegMf3ebW+w==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@node-datachannel/darwin-x64@0.33.7':
+    resolution: {integrity: sha512-FEaHzypupjro65D4aKXMse0djvSs/SR8NQhxQC0vCOR/8tG7yCUnWrY/CuPOxJCM389QpNeO9lzXtRmMElzH3g==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@node-datachannel/linux-arm64-gnu@0.33.7':
+    resolution: {integrity: sha512-yWARkZ+acB8AXcLVWhFwjwLCR34uk0lbNl/ARWEmWiNxwz8/lToAPvDpCjyQDnh/b9DI0yTybrbESyvsGBx+zg==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@node-datachannel/linux-arm64-musl@0.33.7':
+    resolution: {integrity: sha512-MHxO5ldX1x/UoZ0NKDUtpEwARt9xW7tlo6v4xr7SeIGPBub3pd9WiPHBtVE7W5swqhs+BZEDbEiD6csGk9T1SA==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  '@node-datachannel/linux-x64-gnu@0.33.7':
+    resolution: {integrity: sha512-hVa3lD6wDU2nShh48tu/RjmOVlLKjpcj+v/7fL8I9gKlUbUudm796KNJzM9+AB2gcPUcw6yJhwgSGAax/QeP3g==}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@node-datachannel/linux-x64-musl@0.33.7':
+    resolution: {integrity: sha512-UxKeIdExVsHwi1Incklsvt0OfP8+SAiyOgtoBun5x6eubACBPoAubTM+mq3vDVE0dfyPfxTuIeQ5jxGR9ccNPw==}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  '@node-datachannel/win32-arm64-msvc@0.33.7':
+    resolution: {integrity: sha512-nR0+vkNosz6UySuWPbfjLqMeTlY5aE7Zsoa9gIRIVTzLy9YUNcuSH0wkqoxUb4WJaQ1F2LN+JsTQQTSf85VulQ==}
+    cpu: [arm64]
+    os: [win32]
+
+  '@node-datachannel/win32-x64-msvc@0.33.7':
+    resolution: {integrity: sha512-aGWqdG7tquq5ys+v3Spy8ZVU7YiQlb/dWJu1bfsNUQR7zzt9ApCdCp5DPebbKfNFHFB7c8kHxCApQJ6coqIBoA==}
+    cpu: [x64]
+    os: [win32]
 
   '@nodelib/fs.scandir@2.1.5':
     resolution: {integrity: sha512-vq24Bq3ym5HEQm2NKCr3yXDwjc7vTsEThRDnkp2DK9p1uqLR+DHurm/NOTo0KG7HYHU7eppKZj3MyqYuMBf62g==}
@@ -1957,6 +2012,10 @@ packages:
   '@peculiar/utils@2.0.3':
     resolution: {integrity: sha512-+oL3HPFRIZ1St2K50lWCXiioIgSoxzz7R1J3uF6neO2yl1sgmpgY6XXJH4BdpoDkMWznQTeYF6oWNDZLCdQ4eQ==}
 
+  '@peculiar/utils@4.2.0':
+    resolution: {integrity: sha512-lOZ2eXlCrB1fnceaspfy+gSOj2A/zXAZdzhvdnCx+fvbzZ/OA89wD0Mwqr4jViA83K0wAld9cCYDr0qI7EgVaA==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+
   '@peculiar/webcrypto@1.7.1':
     resolution: {integrity: sha512-ODOov0sGMJMf3jPonOkgGqPknTsu+DdQ7kD++gz8aI+aFMOMHFbWAA2taqXXVTdP+OTOQR/znGvSpmkeI0WTYQ==}
     engines: {node: '>=14.18.0'}
@@ -1965,118 +2024,118 @@ packages:
     resolution: {integrity: sha512-r10lkuy6BNfRmyYdRAfgu6dq0HOmyIV2OLhXWE3gDEPBdX1b8miztJVyX/UxWhLwemNyDP3CLZHpDxDwSY0xaA==}
     engines: {node: '>=20.0.0'}
 
-  '@peerbit/any-store-interface@1.1.2':
-    resolution: {integrity: sha512-DN9X3eTGxFYGl2WCEqZiSs+3FxdioRTrudXEye6djTNfZPLbGWjYipE+Nbthp0/0bCzgVKCsaS8vWPudO0TL3A==}
+  '@peerbit/any-store-interface@1.1.5':
+    resolution: {integrity: sha512-gH4x7Eu20n4CG7Tu5qXKsaGLgYx7UAM/VBMlSbeGpS8odbfKMyDDgfNdYcZrRduiziqPr77C6QJ7m9Ar97m0Aw==}
 
-  '@peerbit/any-store-opfs@1.1.11':
-    resolution: {integrity: sha512-swvSNeimVuzOHMocV999kWl2XPX0HKBsrhZMYz1AVkxFPogVpMuLpAT9KOmTaABcyVzZ1gqXzwmBjz8odap7Qw==}
+  '@peerbit/any-store-opfs@1.1.18':
+    resolution: {integrity: sha512-D39040k+rtD61BnCsdx29FLXvifIRjZlf0ltq5dniMa38J7k6ME5MwkaGIt81exMfe9TxUxx/CyzfF0oexiebw==}
 
-  '@peerbit/any-store-rust@0.1.3':
-    resolution: {integrity: sha512-J/I7jKIO3BNUEB91AKTlSj9wzZ3gcFLlcHVjigL+U7PZoXYxiZtC0RAX3Lvtyz1gtxJRi9g+rfUQyEJgWn7mYQ==}
+  '@peerbit/any-store-rust@0.1.8':
+    resolution: {integrity: sha512-iVAl+AOU1cxfG8hqOL6Z6CMYF2pYLrzYGQ+gzMXMIz2CFIdj/azvMiIlERp/gCU8iuxQVboq4O64dCELW4yuEg==}
 
-  '@peerbit/any-store@2.2.13':
-    resolution: {integrity: sha512-HErHlXK5S3mWYO0l3dFh8/oWfJmsKURAeBikFD0GedqEZvhCLFOhqDlA2UI00Xurqpjo+YHk4TEcV3paMYQrZg==}
+  '@peerbit/any-store@2.2.21':
+    resolution: {integrity: sha512-bsnaBFctLZc5bXay1Ppr85u1KyIyYn2TBPNVljqnXzVxIzyFTbrZUSLV7bMyFmCvYW90GwOPrzETs76JKH9ODA==}
 
-  '@peerbit/blocks-interface@2.1.3':
-    resolution: {integrity: sha512-LCG60cyMiETpcnfSZVl0WgM5Zcma5oIK8piemhnEwHEiTgE7bEMzwXLEofBNZ9CnPUAVIHY5R6b83T8IagzPfg==}
+  '@peerbit/blocks-interface@2.2.3':
+    resolution: {integrity: sha512-h67WnCuFL81VpK2/nzKeVYeO+VqwZMBo5jymN69vJRJ6JFRozGHCepI1FR2iwwoitfBHUDMT88NRAoNnc0p/ag==}
     engines: {node: '>=16.15.1'}
 
-  '@peerbit/blocks@4.2.7':
-    resolution: {integrity: sha512-cuLI2s23rlK1q8pARNnyva3r37oxbV10wWcnqvslYnymcZ7/99ZBgFuQ6XFIXdLoeifkenmHM/fy/m1tKPCaVg==}
+  '@peerbit/blocks@4.3.8':
+    resolution: {integrity: sha512-zJY3C/sPjHNNCgiMee3C5dKSa6i7Q2IWemaUrsEJ2sLhhvgRxai6Hzwp810Jl4BT6mPw2ONR2ZMz48LNo85Khg==}
     engines: {node: '>=16.15.1'}
 
-  '@peerbit/build-assets@1.1.0':
-    resolution: {integrity: sha512-S+6/yjmZd+BB6BoUIalsVL/bi30uT9xHoARlOC0yqg8VMbi1a+iNvxs9pjDfvlIubXY1qaBH//S/CCRcxl+gXw==}
+  '@peerbit/build-assets@1.1.1':
+    resolution: {integrity: sha512-wiJJ+SA2CWBvQGeYuKSpYYUDmZcnitf4hXVaibJCKN6brvzSHBmhtP33kcCYI7637IwNLbMCh45LOjpxdHw6pQ==}
 
-  '@peerbit/cache@3.1.1':
-    resolution: {integrity: sha512-OtRe+3XfmWCxTxFn/dyA+JtCQ1NdnyUIVwgFYhgYLVc4Jo2Z6mWRXMmubXYgtEQsnnrRBeoOvevd8PxLdVDORg==}
+  '@peerbit/cache@3.1.2':
+    resolution: {integrity: sha512-p7iG6MQ1qIiDQdEk8odkFicIXCPbjlNsAgfXFZTugFqwqdQWiDRcgfe1FC0SlfufGkAWptz7cJI00j1vfeC8FA==}
 
-  '@peerbit/canonical-client@1.1.43':
-    resolution: {integrity: sha512-og135LHQBi5e1vFmT5Oyo8pxUVqvCc+YBhukyqLxxaP1OeAvOn+r/PYWLAAvoeb4Zx6prQo6TGpJF/C6qejOCQ==}
+  '@peerbit/canonical-client@1.1.76':
+    resolution: {integrity: sha512-LFy/TkYZqcrnFF4w3IeTNLFbdGZTF5XFyr4lWBvbbm6r36mC8GxyvsZi4pRHVkFPBZziX74zP0CMIokdHES3CQ==}
     engines: {node: '>=18'}
 
-  '@peerbit/canonical-host@1.0.53':
-    resolution: {integrity: sha512-fnSlzvJ1qKD2eoHqSeTOgNGSewHBUn9WVx8GvEMDD+EiJN8dgmX7hQ77q7m6Sk/rH3/p2pxSCd62swXtGnL3Zg==}
+  '@peerbit/canonical-host@1.0.96':
+    resolution: {integrity: sha512-OcZDcqwxoq4sLlk9tgIVLVXQBpyu7BKRApnhkg0NWa+qt9+gbwQpYPvv06T5qSl7wV/Pn0Br3DFKhsqhIcv+5g==}
     engines: {node: '>=18'}
 
-  '@peerbit/canonical-transport@1.0.0':
-    resolution: {integrity: sha512-yfsO6EZ8QHWb8QLixHDHWIXWzUxbwBWWEflA2IBIPS8QUjmmAtGzK1EVztDxM/ie+1n26hEpHsvRmoeGTwp1Xw==}
+  '@peerbit/canonical-transport@1.0.1':
+    resolution: {integrity: sha512-40i0qKKX2x30xO3lstiwq0s5glFo1ay7ndyt6zj6XsTMTFsCbfqOtzx0j+f0Rp7NZOnzVG288hz3Ne7AGdTzVQ==}
     engines: {node: '>=18'}
 
-  '@peerbit/crypto@3.1.4':
-    resolution: {integrity: sha512-Iaij+DH4p+Nx3uPJfXsxKFJF0+oOjzLXHjMiFhv2iT88DN3ThiBZ5FWhdnx6z90SF0VzF8R72S+WWqCTDPkuOA==}
+  '@peerbit/crypto@3.1.8':
+    resolution: {integrity: sha512-oF+iEkxP34j4aS5sbFUnJ3/uWdpCgbUgRv8sJGpICLasLYKwCUvEONJbXdDMu0u+PNxX3jwDafgwS+rFIdiR1w==}
 
-  '@peerbit/diagnostics@0.0.1':
-    resolution: {integrity: sha512-a6jB9mdQfLzO96ITnrqwxkk76QY0w7c88p6eGO4J9h1b/I6MgMhORcOcFEOWZsw84/7GGBq8T5DYgAh8pkOh1w==}
+  '@peerbit/diagnostics@0.1.1':
+    resolution: {integrity: sha512-hD/jERr/PDlGgNMzkn6mV68lW/HFYEZSgRwrV+roz9V9V3ejrN2FUGb7mN2wnhZIK/7csLuyxB1jHN4GM6uQ4g==}
 
-  '@peerbit/indexer-interface@3.0.8':
-    resolution: {integrity: sha512-FWjdfmAG99RituhnM32QaosQ5Fx05Sa71HqmYtT8SnuUnTh8tnzYCSMbBp5C2xZxLdDNZ2QjsFG+aVpsvrgLjg==}
+  '@peerbit/indexer-interface@3.1.2':
+    resolution: {integrity: sha512-QBCp/DeyiTnzvq9cfj5cwsMX7ch1L7nkf5DbXnduaw0B1H8Tpm4NTmqonZ1ClWu2FLAxB+lSd03M9k3o0AhW3w==}
 
-  '@peerbit/indexer-rust@1.0.6':
-    resolution: {integrity: sha512-fyueVJPV5tnb7y9wGY+zzgauC89W8gEV2Ah03Vjjo5/2TW+mwlfjeywr7ORknK717QayxaTW+mtI9qOeCiA73g==}
+  '@peerbit/indexer-rust@1.0.17':
+    resolution: {integrity: sha512-1mcMOH59mNxYgU0RzOUvGlHgOIDuP33wyK5SBkGxbo4gpgkUnyOOqYDKfIM+U1m61W2OJ6LgADdN+3hYtQUiLA==}
 
-  '@peerbit/indexer-simple@1.2.12':
-    resolution: {integrity: sha512-T7FWZlY0Uzp+43XtVsNmv4VTh+JPgzrmqIvwLyctP9q/dxxJEuETjgufCjESexVh8pmHpD+Dkk9iOrXAqVgWCg==}
+  '@peerbit/indexer-simple@1.3.2':
+    resolution: {integrity: sha512-+49svQyHrOzJuPrbbMaamgRWo7ayd4l5Y75//GLgF40nKA7ghy1l0ODOwr1UnXDsKIFAEp7ZEBMIfA0WR7GGvA==}
 
-  '@peerbit/indexer-sqlite3@3.0.11':
-    resolution: {integrity: sha512-OTr4FZwZhbkl6HhjbpjPPe6LxQ9JvT+x+Cu+RhjpbSYDA2pxs08G+8gyLsJB5ePYiqhkyXIYky6jfIptQBUSDg==}
+  '@peerbit/indexer-sqlite3@3.0.26':
+    resolution: {integrity: sha512-nsmWvESg0XmiS4WCQdMMp/0LxdJCaYNdyhEDKRUyUK3Yzyz41Fd+4bWYMYm8YsuImOmVGDyWYiT5oHoYHmdBGQ==}
 
-  '@peerbit/keychain@1.2.13':
-    resolution: {integrity: sha512-v8ulw+N5y/we+S99UQrqLAat4lsAmemCOky9/m6p2uvLy0+yh7ItM21M/kdgGE9tlYp6p+AXOVHHzN4XeRKPaA==}
+  '@peerbit/keychain@1.2.21':
+    resolution: {integrity: sha512-Tt/V/+vXpt6CcyFnz3kzlksNiREKkWXKw5vPUXt+VBXb/3nsNCTabTg7uyf0V7tfsGgx0HKuLoVqlhDXmmrD3w==}
 
-  '@peerbit/log-rust@1.1.2':
-    resolution: {integrity: sha512-Nf3FE/R9SqMPG2JEvvP9HkgTaSndm2c1v2aSQhdMttFE9Yp90+hLmKh9va4Zz+9Nu0pjoLPQGixor5y+cert+Q==}
+  '@peerbit/log-rust@1.1.6':
+    resolution: {integrity: sha512-9nFzN/Ne7M+6tYUYfvrpStyFDhOR7z6kYHwQS4EAe24KInYgxRmnmVsUK+GluKBNkiHPWx4hCM1F0lFgWXeYAg==}
 
-  '@peerbit/log@6.2.10':
-    resolution: {integrity: sha512-MGzZpwT3DDppLMHpqeKHx/subOs7AhWqvYnTRep9jxhnX5ENqwxlUZJCBHZ+XArrS5P9YQKA4Rsq6VMqVradFA==}
+  '@peerbit/log@6.2.47':
+    resolution: {integrity: sha512-PnFUoYVKl9sUasjGEJWKbGAN9w8LZ9k2yTb3J14+2V8q8JKa38IOQNcBGAhKsrTXt8ODO2wiwQ2wnNrhwvxmjg==}
     engines: {node: '>=16.15.1'}
 
-  '@peerbit/logger@2.0.1':
-    resolution: {integrity: sha512-CRs8SbcdW4XXk/UPFgcx05AtrwxEP5bW5CVxTUlWhRTCQTFx1JWLRNet5rLEA7kawGfJ7bn8+edd9AJTfHGWOg==}
+  '@peerbit/logger@2.0.4':
+    resolution: {integrity: sha512-Ug8ZXjgDIUwbDnxcIKX1+M5gC+mkS6fsQxlnQZJg8JsR3sYyCds7cok9mwom9i48cH0vsVeX5C9WKkBlzUQQLg==}
 
-  '@peerbit/native-backbone@0.2.3':
-    resolution: {integrity: sha512-7CdvNdz+z4Pk6VPWDAfpAxtF+/R02bUZwCrnlXY2YbFF6NwN4s/h53XK91md8t/QNAJTlZLO04ur1Ra21yGBEw==}
+  '@peerbit/native-backbone@0.2.19':
+    resolution: {integrity: sha512-IEoTlgkObHWBhQ6G9o5J02HOotndXNxi9FBhzI8Np4Qk1s1shfg7uCpfSvWCiKR3vc9F7rISvrGLS5ejoTTX+g==}
 
-  '@peerbit/network-rust@0.1.3':
-    resolution: {integrity: sha512-hkiNYw+vVGhTqU/wig/+ns6mM562wcr9n2RXDJoioTH8K+LKN1MwB/y0mE+U9kzR15kWNlGl5AwXBgE4HT4M9w==}
+  '@peerbit/network-rust@0.1.7':
+    resolution: {integrity: sha512-8bncc70B4LDmOZmecoXCtF6MBgqkIFBAsngyotk5n8iGZdZGnZrrj2rD6j1iatzBT+rrnGbosKUeKpcRq2gjHg==}
 
-  '@peerbit/program@6.0.40':
-    resolution: {integrity: sha512-yaFAg6Fdp1SQCDB0e/8Btr3cejDtHb30M15EC82BT+s9+TBM3MGCY8Vtvu0AYAABx0KbqkMEu1rAujfEE1Imog==}
+  '@peerbit/program@6.0.73':
+    resolution: {integrity: sha512-Fn71iONfAVBfTyAHAFkAbRB7d8JfeH/PfWHhIlhUHWGjszeEXDJUpXwnEgqoJ7hW1tXVNY0xFS1VkGpnQQqUlw==}
 
-  '@peerbit/pubsub-interface@5.1.7':
-    resolution: {integrity: sha512-ISe3PXDvszgf8St4Ga1ZiLjYRlIsEy8Sy+PRbzjSuCPWhimhu40yffTnerH8uFO2kAK1p0uJ4oA3zqssUQLR1Q==}
+  '@peerbit/pubsub-interface@5.2.4':
+    resolution: {integrity: sha512-7579Nf2mXlZ0yvVF6wrpTT18n4DGaCaLYU8w3SPyn3QpMabgGHkOOUshlWbfafjZx3XO8JgwfTDZKPexuGMB2Q==}
     engines: {node: '>=16.15.1'}
 
-  '@peerbit/pubsub@5.3.5':
-    resolution: {integrity: sha512-77fEDPT3ttVU0N59o30jNdKp+QyZoSYvRUFxAexb9iNULWlQSZRHRWx2EKPQ1fR8YMXkJM5B42lsH+Q7zONRyQ==}
+  '@peerbit/pubsub@5.4.17':
+    resolution: {integrity: sha512-WNPCwvFWsSd7ES3bS1V56hxLPbWxB9RoEmTZa9Rhk5GdjpkLN1/HiWlbhnZcmXLNQN5ySt5y7obu/zGePet4lA==}
     engines: {node: '>=16.15.1'}
 
-  '@peerbit/riblt@1.2.0':
-    resolution: {integrity: sha512-3zhmQ3tcVTs9aj+8UdTwNyySyoKzmZ2UvcG0fZZxkMltDmMLhJH+c16SYyYkSUM9BOCIZoFzw5L/tSCulrOl+g==}
+  '@peerbit/riblt@1.2.2':
+    resolution: {integrity: sha512-ICR/Ny3IQaobDT6YGsx/uI83E9QfywfXYlFaQhfXp4RKfN7TqOkcxAU9KF/+3Wxch1smiNYLKZUF1iR/Y7yn6A==}
 
-  '@peerbit/rpc@6.1.8':
-    resolution: {integrity: sha512-PTxv0IqhCAsccUgxVmUrSWdJaVd7y2XSCM06NmDNL5HEWIwoOvpMaeRwUsoTEXDktYHrreUOGJAg9phZOHAuRA==}
+  '@peerbit/rpc@6.2.9':
+    resolution: {integrity: sha512-5kb2XOELUW/Vixifs4+OmnjbAgIfvXs+SxknTArFAT46v9hHMRGJhP0E91qdeFWj+5BE/hq/8D2yxTgkcSJcPQ==}
 
-  '@peerbit/shared-log-proxy@2.0.59':
-    resolution: {integrity: sha512-0XHXRukLKVI7dK04GCT+zI399wFXA6txYN+oWX6H24E4lD3Np53SBGFaz/BiksAPuZy+iFUntwv+m09ZLEsd9Q==}
+  '@peerbit/shared-log-proxy@2.0.135':
+    resolution: {integrity: sha512-bg8e7MjXED5ZpugCDFL7z9M15O3a/XQ2W4KjJv97bbBoVqtPb2bxFJO0ncNknCaZIpenCDK4G/UFxERR5ZUiAg==}
     engines: {node: '>=18'}
 
-  '@peerbit/shared-log-rust@0.1.3':
-    resolution: {integrity: sha512-7m4obLPuKnViO1pUHH7CvR01lV6nYCw3fJDxxUZu0TrQ6SP/xSdO4lI6Q8K0V6m1KOxopVJrrKUrNhW35NHhJQ==}
+  '@peerbit/shared-log-rust@0.1.10':
+    resolution: {integrity: sha512-WHh3dpc40e9oHuvyOXMg5AgbQ+tj30LfVqr7eIKdrOfWWFyiy7vDXzYNIN5IJO+dJymK4SaWe69ZYGQYa35rhQ==}
 
-  '@peerbit/shared-log@13.2.15':
-    resolution: {integrity: sha512-BhS0jIUBG4C5vLoIfh10KObUebSz+QevTJLn0Dapf9aItysgBw7cJiPefhyOy8DWVBL10SuPYLVQ5F98jh5Uvg==}
+  '@peerbit/shared-log@16.0.50':
+    resolution: {integrity: sha512-iiograTTRjjbKz7qc0hqtjxQ7ygbiOQIXQN7e3rck4It3JSuy4dyOSUuSmAZ6sZmAhv16bvK1MgXGg98Nny/Mw==}
 
-  '@peerbit/stream-interface@6.0.13':
-    resolution: {integrity: sha512-fpJaWPI4TQLsOl6s4nSY7fRGUnmR85lJQEV0J7RYI1ERX2I1Rg9RpRL/vifjJO4dOqWpT59MWA8EpaHsDGUFGg==}
+  '@peerbit/stream-interface@6.0.18':
+    resolution: {integrity: sha512-Pl/kUfWuNMkv99ozmhLVns8/8sAHYj/RnSmJmfk+Y2kt8GapVshpdSfkgWeYloNj5AqNzmiWWS+vbW9XThl+ag==}
     engines: {node: '>=16.15.1'}
 
-  '@peerbit/stream@5.1.4':
-    resolution: {integrity: sha512-SkxdDVfXOOaZuWSDaCif/1XpW0GojcT1OpTAJTvyp2jCvJoDIYnDTo1OMVqxcp7T+/5ttzzjG1KAdLNqPOQCCw==}
+  '@peerbit/stream@5.2.7':
+    resolution: {integrity: sha512-fHzF4Vnw5Hiv33WdvxdZFDT8a3FpGc7kHgygTHdritLzq8DpXGGjorYOc54fdWMbJxwG+n+S0xA3LbVdxDLJiA==}
     engines: {node: '>=22'}
 
-  '@peerbit/time@3.0.1':
-    resolution: {integrity: sha512-TceT0VZ9f1lymF61Wr7rYbfs2Zlxa2ehwxYIOkpHUdnwfvp53TMTOKfKNWg1kXkOTgCPBaEk3A2qAcKdWfYHnQ==}
+  '@peerbit/time@3.0.2':
+    resolution: {integrity: sha512-aI9JIoTZP6yN6h6dcnq93dy52J9wfL2jZ4czOmxZdcVJjC/ju8Yp//5JhF3lgELt/8np+MIy3dLkAFU1GIgEwg==}
 
   '@pinojs/redact@0.4.0':
     resolution: {integrity: sha512-k2ENnmBugE/rzQfEcdWHcCY+/FM3VLzH9cYEsbdsoqrvzAKRhUZeRNhAZvB8OitQJ1TBed3yqWtdjzS6wJKBwg==}
@@ -2497,9 +2556,9 @@ packages:
   '@sinclair/typebox@0.27.12':
     resolution: {integrity: sha512-hhyNJ+nbR6ZR7pToHvllEFun9TL0sbL+tk/ON75lo+Xas054uez98qRbsuNt7MBCyZKK4+8Yli/OAGZhmfBZ/g==}
 
-  '@sindresorhus/fnv1a@3.1.0':
-    resolution: {integrity: sha512-KV321z5m/0nuAg83W1dPLy85HpHDk7Sdi4fJbwvacWsEhAh+rZUW4ZfGcXmUIvjZg4ss2bcwNlRhJ7GBEUG08w==}
-    engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
+  '@sindresorhus/fnv1a@4.0.0':
+    resolution: {integrity: sha512-af0YajY4aVnezXbYy6ni/v0qeRQHsERAB5wkrHkwrhemdZVnwhLg/3qx8j3fcOtjeA+bXOC+Sf9tudq7A207Bg==}
+    engines: {node: '>=22'}
 
   '@sindresorhus/is@4.6.0':
     resolution: {integrity: sha512-t09vSN3MdfsyCHoFcTRCH/iUtG7OJ0CsjzB8cjAmKc/va/kIgeDI/TxsigdncE/4be734m0cvIYwNaV4i2XqAw==}
@@ -2757,10 +2816,12 @@ packages:
   '@xmldom/xmldom@0.8.13':
     resolution: {integrity: sha512-KRYzxepc14G/CEpEGc3Yn+JKaAeT63smlDr+vjB8jRfgTBBI9wRj/nkQEO+ucV8p8I9bfKLWp37uHgFrbntPvw==}
     engines: {node: '>=10.0.0'}
+    deprecated: this version has critical issues, please update to the latest version
 
   '@xmldom/xmldom@0.9.10':
     resolution: {integrity: sha512-A9gOqLdi6cV4ibazAjcQufGj0B1y/vDqYrcuP6d/6x8P27gRS8643Dj9o1dEKtB6O7fwxb2FgBmJS2mX7gpvdw==}
     engines: {node: '>=14.6'}
+    deprecated: this version has critical issues, please update to the latest version
 
   '@xtuc/ieee754@1.2.0':
     resolution: {integrity: sha512-DX8nKgqcGwsc0eJSqYt5lwP4DH5FlHnmuWWBRy7X0NcaGR0ZtuyeESgMwTYVEtxmsNGY+qit4QYT/MIYTOTPeA==}
@@ -2997,6 +3058,10 @@ packages:
   asn1js@3.0.10:
     resolution: {integrity: sha512-S2s3aOytiKdFRdulw2qPE51MzjzVOisppcVv7jVFR+Kw0kxwvFrDcYA0h7Ndqbmj0HkMIXYWaoj7fli8kgx1eg==}
     engines: {node: '>=12.0.0'}
+
+  asn1js@4.1.0:
+    resolution: {integrity: sha512-kcL7adqQpfp+n+18Hh43X5bmN97JSULs26OpJSycfQA6pWXxxPUgMZc+SqfmB3im32zno+u2qxCd7fTJxVai+A==}
+    engines: {node: ^20.19.0 || >=22.12.0}
 
   assert-plus@0.2.0:
     resolution: {integrity: sha512-u1L0ZLywRziOVjUhRxI0Qg9G+4RnFB9H/Rq40YWn0dieDgO7vAYeJz6jKAO6t/aruzlDFLAPkQTT87e+f8Imaw==}
@@ -3371,6 +3436,10 @@ packages:
     resolution: {integrity: sha512-enonPtLyeEF8M8GF/5NdjLHmRGslrwKR2LvkN+yFYQJw7mzt6iOoPvkVs3vcb3rUvltzL0QfvtM6FQ44o8nhSg==}
     hasBin: true
 
+  cborg@7.0.2:
+    resolution: {integrity: sha512-DGaniEi0WBXo7taw+OMuSTYKeXTOSQ9a0L1q6TXgqjc8XGMmYai0o2bKnpQCI2/XYTyCAh3jk36JYAEfurr31A==}
+    hasBin: true
+
   chalk@1.1.3:
     resolution: {integrity: sha512-U3lRVLMSlsCfjqYPbLyVv11M9CPW4I728d6TCKMAOJueEeB9/8o+eSsMnxPJD+Q+K909sdESg7C+tIkoH6on1A==}
     engines: {node: '>=0.10.0'}
@@ -3669,10 +3738,12 @@ packages:
   conventional-changelog-atom@2.0.8:
     resolution: {integrity: sha512-xo6v46icsFTK3bb7dY/8m2qvc8sZemRgdqLb/bjpBsH2UyOS8rKNTgcb5025Hri6IpANPApbXMg15QLb1LJpBw==}
     engines: {node: '>=10'}
+    deprecated: This preset is deprecated. Please use conventional-changelog-conventionalcommits or conventional-changelog-angular instead.
 
   conventional-changelog-codemirror@2.0.8:
     resolution: {integrity: sha512-z5DAsn3uj1Vfp7po3gpt2Boc+Bdwmw2++ZHa5Ak9k0UKsYAO5mH1UBTN0qSCuJZREIhX6WU4E1p3IW2oRCNzQw==}
     engines: {node: '>=10'}
+    deprecated: This preset is deprecated. Please use conventional-changelog-conventionalcommits or conventional-changelog-angular instead.
 
   conventional-changelog-conventionalcommits@4.6.3:
     resolution: {integrity: sha512-LTTQV4fwOM4oLPad317V/QNQ1FY4Hju5qeBIM1uTHbrnCE+Eg4CdRZ3gO2pUeR+tzWdp80M2j3qFFEDWVqOV4g==}
@@ -3681,26 +3752,32 @@ packages:
   conventional-changelog-core@4.2.4:
     resolution: {integrity: sha512-gDVS+zVJHE2v4SLc6B0sLsPiloR0ygU7HaDW14aNJE1v4SlqJPILPl/aJC7YdtRE4CybBf8gDwObBvKha8Xlyg==}
     engines: {node: '>=10'}
+    deprecated: Deprecated and no longer maintained. Please use conventional-changelog instead.
 
   conventional-changelog-ember@2.0.9:
     resolution: {integrity: sha512-ulzIReoZEvZCBDhcNYfDIsLTHzYHc7awh+eI44ZtV5cx6LVxLlVtEmcO+2/kGIHGtw+qVabJYjdI5cJOQgXh1A==}
     engines: {node: '>=10'}
+    deprecated: This preset is deprecated. Please use conventional-changelog-conventionalcommits or conventional-changelog-angular instead.
 
   conventional-changelog-eslint@3.0.9:
     resolution: {integrity: sha512-6NpUCMgU8qmWmyAMSZO5NrRd7rTgErjrm4VASam2u5jrZS0n38V7Y9CzTtLT2qwz5xEChDR4BduoWIr8TfwvXA==}
     engines: {node: '>=10'}
+    deprecated: This preset is deprecated. Please use conventional-changelog-conventionalcommits or conventional-changelog-angular instead.
 
   conventional-changelog-express@2.0.6:
     resolution: {integrity: sha512-SDez2f3iVJw6V563O3pRtNwXtQaSmEfTCaTBPCqn0oG0mfkq0rX4hHBq5P7De2MncoRixrALj3u3oQsNK+Q0pQ==}
     engines: {node: '>=10'}
+    deprecated: This preset is deprecated. Please use conventional-changelog-conventionalcommits or conventional-changelog-angular instead.
 
   conventional-changelog-jquery@3.0.11:
     resolution: {integrity: sha512-x8AWz5/Td55F7+o/9LQ6cQIPwrCjfJQ5Zmfqi8thwUEKHstEn4kTIofXub7plf1xvFA2TqhZlq7fy5OmV6BOMw==}
     engines: {node: '>=10'}
+    deprecated: This preset is deprecated. Please use conventional-changelog-conventionalcommits or conventional-changelog-angular instead.
 
   conventional-changelog-jshint@2.0.9:
     resolution: {integrity: sha512-wMLdaIzq6TNnMHMy31hql02OEQ8nCQfExw1SE0hYL5KvU+JCTuPaDO+7JiogGT2gJAxiUGATdtYYfh+nT+6riA==}
     engines: {node: '>=10'}
+    deprecated: This preset is deprecated. Please use conventional-changelog-conventionalcommits or conventional-changelog-angular instead.
 
   conventional-changelog-preset-loader@2.3.4:
     resolution: {integrity: sha512-GEKRWkrSAZeTq5+YjUZOYxdHq+ci4dNwHvpaBC3+ENalzFWuCWa9EZXSuZBpkr72sMdKB+1fyDV4takK1Lf58g==}
@@ -4768,7 +4845,7 @@ packages:
   git-raw-commits@2.0.11:
     resolution: {integrity: sha512-VnctFhw+xfj8Va1xtfEqCUD2XDrbAPSJx+hSrE5K7fGdjZruW7XV+QOrN7LF/RJyvspRiD2I0asWsxFp0ya26A==}
     engines: {node: '>=10'}
-    deprecated: This package is no longer maintained. For the JavaScript API, please use @conventional-changelog/git-client instead.
+    deprecated: Deprecated and no longer maintained. Use @conventional-changelog/git-client instead.
     hasBin: true
 
   git-remote-origin-url@2.0.0:
@@ -4778,7 +4855,7 @@ packages:
   git-semver-tags@4.1.1:
     resolution: {integrity: sha512-OWyMt5zBe7xFs8vglMmhM9lRQzCWL3WjHtxNNfJTMngGym7pC1kh8sP6jevfydJ6LP3ZvGxfb6ABYgPUM0mtsA==}
     engines: {node: '>=10'}
-    deprecated: This package is no longer maintained. For the JavaScript API, please use @conventional-changelog/git-client instead.
+    deprecated: Deprecated and no longer maintained. Use @conventional-changelog/git-client instead.
     hasBin: true
 
   gitconfiglocal@1.0.0:
@@ -4816,6 +4893,7 @@ packages:
   glob@13.0.6:
     resolution: {integrity: sha512-Wjlyrolmm8uDpm/ogGyXZXb1Z+Ca2B8NbJwqBVg0axK9GbBeoS7yGV6vjXnYdGm6X53iehEuxxbyiKp8QmN4Vw==}
     engines: {node: 18 || 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   glob@7.2.3:
     resolution: {integrity: sha512-nFR0zLpU2YCaRxwoCJvL6UvCH2JFyFVIvwTLsIf21AuHlMskA1hhTdk+LlYJtOlYt9v6dvszD2BGRqBL+iQK9Q==}
@@ -5734,8 +5812,8 @@ packages:
     resolution: {integrity: sha512-qsda+H8jTaUaN/x5vzW2rzc+8Rw4TAQ/4KjB46IwK5VH+IlVeeeje/EoZRpiXvIqjFgK84QffqPztGI3VBLG1A==}
     engines: {node: '>=6'}
 
-  libp2p@3.3.7:
-    resolution: {integrity: sha512-hPAwPFMtFLT6cgwVv9ossAWTckMlym0vkfj1iTTzmTPQMMBEwrKDLzyaElavFxA4GHUrBKflSiXR6PrZshy8Eg==}
+  libp2p@3.6.2:
+    resolution: {integrity: sha512-Mzo1hATVNwfMTJpdzPgg1c4E8WGramVrhstPwfHK05cfjZlqpdDawA26LTT5/GrZWyM/zmy29momJUvhBj3kmw==}
 
   libsodium-wrappers@0.7.15:
     resolution: {integrity: sha512-E4anqJQwcfiC6+Yrl01C1m8p99wEhLmJSs0VQqST66SbQXXBoaJY0pF4BNjRYa/sOQAxx6lXAaAFIlx+15tXJQ==}
@@ -5894,6 +5972,9 @@ packages:
   main-event@1.0.4:
     resolution: {integrity: sha512-sKazUjIy2Jalv5lkQ446iOcrx8Q7TkaCuk6xfnzg5uUqMusMLDMPmRDmSNE2kjSVpSTJo4j1bQZusS+Ib7Bvrg==}
 
+  main-event@1.0.5:
+    resolution: {integrity: sha512-4l9z8r7Q446mhhVTwdHmfPksOYBwN2xa7ewEW2yxPVNQapIaAf57ORFLMB91SpMEMa4wXowect7fq3uMLjDnGA==}
+
   make-error@1.3.6:
     resolution: {integrity: sha512-s8UhlNe7vPKomQhC1qFelMokr/Sc3AgNbso3n74mVPA5LTZwkB9NlXf4XPamLxJE8h0gh73rM94xvwRT2CVInw==}
 
@@ -5919,6 +6000,7 @@ packages:
   marked-terminal@7.3.0:
     resolution: {integrity: sha512-t4rBvPsHc57uE/2nJOLmMbZCQ4tgAccAED3ngXQqW6g+TxA488JzJ+FK3lQkzBQOI1mRV/r/Kq+1ZlJ4D0owQw==}
     engines: {node: '>=16.0.0'}
+    deprecated: Contains a bug, please upgrade to 7.3.1
     peerDependencies:
       marked: '>=1 <16'
 
@@ -6331,6 +6413,7 @@ packages:
 
   node-abort-controller@3.1.1:
     resolution: {integrity: sha512-AGK2yQKIjRuqnc6VkX2Xj5d+QW8xZ87pa1UK6yA6ouUyuxfHuMP6umE5QK7UmTeOAymo+Zx1Fxiuw9rVx8taHQ==}
+    deprecated: This package is no longer needed on supported Node.js versions. Node.js 16+ includes AbortController and AbortSignal as built-in globals. All Node.js versions requiring this polyfill are end-of-life. Use the built-in globals instead.
 
   node-addon-api@6.1.0:
     resolution: {integrity: sha512-+eawOlIgy680F0kBzPUNFhMZGtJ1YmqM6l4+Crf4IkImjYrO/mqPwRMh352g23uIaQKFItcQ64I7KMaJxHgAVA==}
@@ -6338,8 +6421,8 @@ packages:
   node-addon-api@7.1.1:
     resolution: {integrity: sha512-5m3bsyrjFWE1xf7nz7YXdN4udnVtXK6/Yfgn5qnahL6bCkf2yKt4k3nuTKAtT4r3IG8JNR2ncsIMdZuAzJjHQQ==}
 
-  node-datachannel@0.32.3:
-    resolution: {integrity: sha512-Aok1ZhLsll472lRefgWYuWJ0070jh0ecHravTdRyZEmoESumebMEQV8Y+poBwSW2ZbEwAokAOGsK5Cu8pDDT2g==}
+  node-datachannel@0.33.7:
+    resolution: {integrity: sha512-rIxbsUYCAcLznFnWWSebBQzrqaMfmQk/I3to85bp9IR7hiFRpHctJhovIDWl0gJIc7wQJbpinnMWLJwKle9U9g==}
     engines: {node: '>=18.20.0'}
 
   node-elm-compiler@5.0.6:
@@ -6622,6 +6705,10 @@ packages:
     resolution: {integrity: sha512-/lkPs5W1aC3cp6vqZefpdosOn65J571sWodyfOQiF0+tmDCpU+H8Atwpu0vQROCVUlZuToDN5eyTLsMLLc54mg==}
     engines: {node: '>=20'}
 
+  p-event@8.0.2:
+    resolution: {integrity: sha512-Pw3vXLa+0Gp43DyxuB/P+nWP+jJptOO0pA8Tltl9q3il1PbVn2DoB/VZoEnqV1XMdYDrANL99lIWx+6/rR3b0g==}
+    engines: {node: '>=22'}
+
   p-finally@1.0.0:
     resolution: {integrity: sha512-LICb2p9CB7FS+0eR1oqWnHhp0FljGLZCWBE9aix0Uye9W8LTQPwMTYVGWQWIw9RdQiDg4+epXQODwIYJtSJaow==}
     engines: {node: '>=4'}
@@ -6666,8 +6753,8 @@ packages:
     resolution: {integrity: sha512-7NED7xhQ74Ngp4JP/2e0VZHp7vSWfJfqeiR92jPgxsz6m0Se4P03YoTKa9dDXyZ3r6P616gUXttrB6nnHYKang==}
     engines: {node: '>=20'}
 
-  p-retry@8.0.0:
-    resolution: {integrity: sha512-kFVqH1HxOHp8LupNsOys7bSV09VYTRLxarH/mokO4Rqhk6wGi70E0jh4VzvVGXfEVNggHoHLAMWsQqHyU1Ey9A==}
+  p-retry@9.0.0:
+    resolution: {integrity: sha512-HuEats8gYn/UUYa5uyveyQGv75mQmwdFtuMgnZlS12dj/7bdnJSO6keaTjgcZUhvkANTj5EO3lACUmV3xmgj0Q==}
     engines: {node: '>=22'}
 
   p-timeout@6.1.4:
@@ -6677,6 +6764,10 @@ packages:
   p-timeout@7.0.1:
     resolution: {integrity: sha512-AxTM2wDGORHGEkPCt8yqxOTMgpfbEHqF51f/5fJCmwFC3C/zNcGT63SymH2ttOAaiIws2zVg4+izQCjrakcwHg==}
     engines: {node: '>=20'}
+
+  p-timeout@8.1.0:
+    resolution: {integrity: sha512-vajKtRMD6MqeaVhwkUVwoFTBEXwxn4MDUV9M1A8FNG5KS7Tg3nN0a9RrKjGYI8LApm0zHHcGSo6JTFD+2jzrmA==}
+    engines: {node: '>=22'}
 
   p-try@1.0.0:
     resolution: {integrity: sha512-U1etNYuMJoIz3ZXSrrySFjsXQTWOx2/jdi86L+2pRvph/qMKL6sbcCYdH23fqsbm8TH2Gn0OybpT4eSFlCVHww==}
@@ -6827,8 +6918,8 @@ packages:
     resolution: {integrity: sha512-ZI3LnwUv5nOGbQzD9c2iDG6toheuXSZP5esSHBjopsXH4dg19soufvpUGA3uohi5anFtGb2lhAVdHzH6R/Evvg==}
     engines: {node: '>=8'}
 
-  peerbit@5.3.12:
-    resolution: {integrity: sha512-pEvXLQX9izdF9fsl8L/OrBx/fsFuIOkijLc/8uUEwRoFJ3I8945pbQYuu8UYfszbLsmiIDFCWUZuU4qsyyjenw==}
+  peerbit@5.4.16:
+    resolution: {integrity: sha512-6HHQOOsZu8IT5Z694DlSf7SIRaFssLxp4NbKP7PqZzsA4L5Pyqw9Vqkeo6ETQJCyQ9x/vw+lnlhaV73ekpALNA==}
     engines: {node: '>=22'}
 
   pem@1.14.2:
@@ -7081,9 +7172,6 @@ packages:
   protobufjs@7.6.5:
     resolution: {integrity: sha512-/FPD0nUc9jH6rfFjji9IBqOz4pcSE3CsT1m7Ep6Mdb0LxSUMj8hgl6GomOvZzpNpAqqGaXA0P3VSrZLFzIhQrw==}
     engines: {node: '>=12.0.0'}
-
-  protons-runtime@5.6.0:
-    resolution: {integrity: sha512-/Kde+sB9DsMFrddJT/UZWe6XqvL7SL5dbag/DBCElFKhkwDj7XKt53S+mzLyaDP5OqS0wXjV5SA572uWDaT0Hg==}
 
   protons-runtime@7.0.0:
     resolution: {integrity: sha512-r/e72006xoVND4Uvf1aIs4OQOkJaASBU3ip4DzOWAktoKAkTiOYqKoS3TYMBm8HnnYU8+h0uEzr5gIRwk/pmTg==}
@@ -10003,29 +10091,6 @@ snapshots:
 
   '@chainsafe/is-ip@2.1.0': {}
 
-  '@chainsafe/libp2p-noise@17.0.0':
-    dependencies:
-      '@chainsafe/as-chacha20poly1305': 0.1.0
-      '@chainsafe/as-sha256': 1.2.4
-      '@libp2p/crypto': 5.1.21
-      '@libp2p/interface': 3.2.5
-      '@libp2p/peer-id': 6.0.13
-      '@libp2p/utils': 7.3.1
-      '@noble/ciphers': 2.2.0
-      '@noble/curves': 2.2.0
-      '@noble/hashes': 2.2.0
-      protons-runtime: 5.6.0
-      uint8arraylist: 2.4.9
-      uint8arrays: 5.1.1
-      wherearewe: 2.0.1
-
-  '@chainsafe/libp2p-yamux@8.0.1':
-    dependencies:
-      '@libp2p/interface': 3.2.5
-      '@libp2p/utils': 7.3.1
-      race-signal: 2.0.0
-      uint8arraylist: 2.4.9
-
   '@chainsafe/netmask@2.0.0':
     dependencies:
       '@chainsafe/is-ip': 2.1.0
@@ -10749,19 +10814,19 @@ snapshots:
 
   '@leichtgewicht/ip-codec@2.0.5': {}
 
-  '@libp2p/circuit-relay-v2@4.2.10':
+  '@libp2p/circuit-relay-v2@4.2.22':
     dependencies:
-      '@libp2p/crypto': 5.1.21
-      '@libp2p/interface': 3.2.5
-      '@libp2p/interface-internal': 3.1.10
-      '@libp2p/peer-collections': 7.0.25
-      '@libp2p/peer-id': 6.0.13
-      '@libp2p/peer-record': 9.0.14
-      '@libp2p/utils': 7.3.1
+      '@libp2p/crypto': 5.2.2
+      '@libp2p/interface': 3.5.0
+      '@libp2p/interface-internal': 3.3.1
+      '@libp2p/peer-collections': 7.0.37
+      '@libp2p/peer-id': 6.0.20
+      '@libp2p/peer-record': 9.0.21
+      '@libp2p/utils': 7.4.9
       '@multiformats/multiaddr': 13.0.3
       '@multiformats/multiaddr-matcher': 3.0.2
       any-signal: 4.2.0
-      main-event: 1.0.4
+      main-event: 1.0.5
       multiformats: 14.0.0
       nanoid: 6.0.0
       progress-events: 1.1.0
@@ -10770,9 +10835,9 @@ snapshots:
       uint8arraylist: 3.0.2
       uint8arrays: 6.1.1
 
-  '@libp2p/crypto@5.1.21':
+  '@libp2p/crypto@5.2.2':
     dependencies:
-      '@libp2p/interface': 3.2.5
+      '@libp2p/interface': 3.5.0
       '@noble/curves': 2.2.0
       '@noble/hashes': 2.2.0
       multiformats: 14.0.0
@@ -10780,27 +10845,27 @@ snapshots:
       uint8arraylist: 3.0.2
       uint8arrays: 6.1.1
 
-  '@libp2p/identify@4.1.11':
+  '@libp2p/identify@4.1.23':
     dependencies:
-      '@libp2p/crypto': 5.1.21
-      '@libp2p/interface': 3.2.5
-      '@libp2p/interface-internal': 3.1.10
-      '@libp2p/peer-id': 6.0.13
-      '@libp2p/peer-record': 9.0.14
-      '@libp2p/utils': 7.3.1
+      '@libp2p/crypto': 5.2.2
+      '@libp2p/interface': 3.5.0
+      '@libp2p/interface-internal': 3.3.1
+      '@libp2p/peer-id': 6.0.20
+      '@libp2p/peer-record': 9.0.21
+      '@libp2p/utils': 7.4.9
       '@multiformats/multiaddr': 13.0.3
       '@multiformats/multiaddr-matcher': 3.0.2
       it-drain: 3.0.12
       it-parallel: 3.0.16
-      main-event: 1.0.4
+      main-event: 1.0.5
       protons-runtime: 7.0.0
       uint8arraylist: 3.0.2
       uint8arrays: 6.1.1
 
-  '@libp2p/interface-internal@3.1.10':
+  '@libp2p/interface-internal@3.3.1':
     dependencies:
-      '@libp2p/interface': 3.2.5
-      '@libp2p/peer-collections': 7.0.25
+      '@libp2p/interface': 3.5.0
+      '@libp2p/peer-collections': 7.0.37
       '@multiformats/multiaddr': 13.0.3
       progress-events: 1.1.0
 
@@ -10813,52 +10878,77 @@ snapshots:
       progress-events: 1.1.0
       uint8arraylist: 3.0.2
 
-  '@libp2p/keychain@6.1.5':
+  '@libp2p/interface@3.5.0':
     dependencies:
-      '@libp2p/crypto': 5.1.21
-      '@libp2p/interface': 3.2.5
+      '@multiformats/dns': 1.0.13
+      '@multiformats/multiaddr': 13.0.3
+      main-event: 1.0.5
+      multiformats: 14.0.0
+      progress-events: 1.1.0
+      uint8arraylist: 3.0.2
+
+  '@libp2p/keychain@6.1.12':
+    dependencies:
+      '@libp2p/crypto': 5.2.2
+      '@libp2p/interface': 3.5.0
       '@noble/hashes': 2.2.0
-      asn1js: 3.0.10
+      asn1js: 4.1.0
       interface-datastore: 10.0.1
       multiformats: 14.0.0
       sanitize-filename: 1.6.4
       uint8arrays: 6.1.1
 
-  '@libp2p/logger@6.2.11':
+  '@libp2p/logger@6.2.18':
     dependencies:
-      '@libp2p/interface': 3.2.5
+      '@libp2p/interface': 3.5.0
       '@multiformats/multiaddr': 13.0.3
       interface-datastore: 10.0.1
       multiformats: 14.0.0
       weald: 1.1.3
 
-  '@libp2p/multistream-select@7.0.25':
+  '@libp2p/multistream-select@7.0.37':
     dependencies:
-      '@libp2p/interface': 3.2.5
-      '@libp2p/utils': 7.3.1
+      '@libp2p/interface': 3.5.0
+      '@libp2p/utils': 7.4.9
       it-length-prefixed: 11.0.1
       uint8arraylist: 3.0.2
       uint8arrays: 6.1.1
 
-  '@libp2p/peer-collections@7.0.25':
+  '@libp2p/noise@17.0.16':
     dependencies:
-      '@libp2p/interface': 3.2.5
-      '@libp2p/peer-id': 6.0.13
-      '@libp2p/utils': 7.3.1
+      '@chainsafe/as-chacha20poly1305': 0.1.0
+      '@chainsafe/as-sha256': 1.2.4
+      '@libp2p/crypto': 5.2.2
+      '@libp2p/interface': 3.5.0
+      '@libp2p/peer-id': 6.0.20
+      '@libp2p/utils': 7.4.9
+      '@noble/ciphers': 2.2.0
+      '@noble/curves': 2.2.0
+      '@noble/hashes': 2.2.0
+      protons-runtime: 7.0.0
+      uint8arraylist: 3.0.2
+      uint8arrays: 6.1.1
+      wherearewe: 2.0.1
+
+  '@libp2p/peer-collections@7.0.37':
+    dependencies:
+      '@libp2p/interface': 3.5.0
+      '@libp2p/peer-id': 6.0.20
+      '@libp2p/utils': 7.4.9
       multiformats: 14.0.0
 
-  '@libp2p/peer-id@6.0.13':
+  '@libp2p/peer-id@6.0.20':
     dependencies:
-      '@libp2p/crypto': 5.1.21
-      '@libp2p/interface': 3.2.5
+      '@libp2p/crypto': 5.2.2
+      '@libp2p/interface': 3.5.0
       multiformats: 14.0.0
       uint8arrays: 6.1.1
 
-  '@libp2p/peer-record@9.0.14':
+  '@libp2p/peer-record@9.0.21':
     dependencies:
-      '@libp2p/crypto': 5.1.21
-      '@libp2p/interface': 3.2.5
-      '@libp2p/peer-id': 6.0.13
+      '@libp2p/crypto': 5.2.2
+      '@libp2p/interface': 3.5.0
+      '@libp2p/peer-id': 6.0.20
       '@multiformats/multiaddr': 13.0.3
       multiformats: 14.0.0
       protons-runtime: 7.0.0
@@ -10866,55 +10956,54 @@ snapshots:
       uint8arraylist: 3.0.2
       uint8arrays: 6.1.1
 
-  '@libp2p/peer-store@12.0.25':
+  '@libp2p/peer-store@12.0.39':
     dependencies:
-      '@libp2p/crypto': 5.1.21
-      '@libp2p/interface': 3.2.5
-      '@libp2p/peer-collections': 7.0.25
-      '@libp2p/peer-id': 6.0.13
-      '@libp2p/peer-record': 9.0.14
+      '@libp2p/crypto': 5.2.2
+      '@libp2p/interface': 3.5.0
+      '@libp2p/peer-collections': 7.0.37
+      '@libp2p/peer-id': 6.0.20
+      '@libp2p/peer-record': 9.0.21
       '@multiformats/multiaddr': 13.0.3
       interface-datastore: 10.0.1
       it-all: 3.0.11
-      main-event: 1.0.4
+      main-event: 1.0.5
       mortice: 3.3.1
       multiformats: 14.0.0
       protons-runtime: 7.0.0
       uint8arraylist: 3.0.2
       uint8arrays: 6.1.1
 
-  '@libp2p/tcp@11.0.25':
+  '@libp2p/tcp@11.0.37':
     dependencies:
-      '@libp2p/interface': 3.2.5
-      '@libp2p/utils': 7.3.1
+      '@libp2p/interface': 3.5.0
+      '@libp2p/utils': 7.4.9
       '@multiformats/multiaddr': 13.0.3
       '@multiformats/multiaddr-matcher': 3.0.2
-      main-event: 1.0.4
-      p-event: 7.1.0
+      main-event: 1.0.5
+      p-event: 8.0.2
       progress-events: 1.1.0
       uint8arraylist: 3.0.2
 
-  '@libp2p/utils@7.3.1':
+  '@libp2p/utils@7.4.9':
     dependencies:
       '@chainsafe/is-ip': 2.1.0
       '@chainsafe/netmask': 2.0.0
-      '@libp2p/interface': 3.2.5
-      '@libp2p/logger': 6.2.11
+      '@libp2p/interface': 3.5.0
+      '@libp2p/logger': 6.2.18
       '@multiformats/multiaddr': 13.0.3
       '@multiformats/multiaddr-matcher': 3.0.2
-      '@sindresorhus/fnv1a': 3.1.0
+      '@sindresorhus/fnv1a': 4.0.0
       any-signal: 4.2.0
-      cborg: 5.1.8
+      cborg: 7.0.2
       delay: 7.0.0
       is-loopback-addr: 2.0.2
       it-length-prefixed: 11.0.1
       it-pipe: 3.0.1
       it-pushable: 3.2.4
       it-stream-types: 2.0.4
-      main-event: 1.0.4
-      netmask: 2.1.1
+      main-event: 1.0.5
       p-defer: 4.0.1
-      p-event: 7.1.0
+      p-event: 8.0.2
       progress-events: 1.1.0
       protons-runtime: 7.0.0
       race-signal: 2.0.0
@@ -10922,16 +11011,16 @@ snapshots:
       uint8arraylist: 3.0.2
       uint8arrays: 6.1.1
 
-  '@libp2p/webrtc@6.0.28(react-native@0.86.0(@babel/core@7.29.0)(react@19.2.8))':
+  '@libp2p/webrtc@6.1.0(react-native@0.86.0(@babel/core@7.29.0)(react@19.2.8))':
     dependencies:
       '@chainsafe/is-ip': 2.1.0
-      '@chainsafe/libp2p-noise': 17.0.0
-      '@libp2p/crypto': 5.1.21
-      '@libp2p/interface': 3.2.5
-      '@libp2p/interface-internal': 3.1.10
-      '@libp2p/keychain': 6.1.5
-      '@libp2p/peer-id': 6.0.13
-      '@libp2p/utils': 7.3.1
+      '@libp2p/crypto': 5.2.2
+      '@libp2p/interface': 3.5.0
+      '@libp2p/interface-internal': 3.3.1
+      '@libp2p/keychain': 6.1.12
+      '@libp2p/noise': 17.0.16
+      '@libp2p/peer-id': 6.0.20
+      '@libp2p/utils': 7.4.9
       '@multiformats/multiaddr': 13.0.3
       '@multiformats/multiaddr-matcher': 3.0.2
       '@peculiar/webcrypto': 1.7.1
@@ -10942,9 +11031,9 @@ snapshots:
       it-protobuf-stream: 3.0.1
       it-pushable: 3.2.4
       it-stream-types: 2.0.4
-      main-event: 1.0.4
+      main-event: 1.0.5
       multiformats: 14.0.0
-      node-datachannel: 0.32.3
+      node-datachannel: 0.33.7
       p-defer: 4.0.1
       p-event: 7.1.0
       p-timeout: 7.0.1
@@ -10961,15 +11050,15 @@ snapshots:
       - react-native
       - supports-color
 
-  '@libp2p/websockets@10.1.18':
+  '@libp2p/websockets@10.1.31':
     dependencies:
-      '@libp2p/interface': 3.2.5
-      '@libp2p/utils': 7.3.1
+      '@libp2p/interface': 3.5.0
+      '@libp2p/utils': 7.4.9
       '@multiformats/multiaddr': 13.0.3
       '@multiformats/multiaddr-matcher': 3.0.2
       '@multiformats/multiaddr-to-uri': 12.0.0
-      main-event: 1.0.4
-      p-event: 7.1.0
+      main-event: 1.0.5
+      p-event: 8.0.2
       progress-events: 1.1.0
       uint8arraylist: 3.0.2
       uint8arrays: 6.1.1
@@ -10977,6 +11066,13 @@ snapshots:
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
+
+  '@libp2p/yamux@8.0.16':
+    dependencies:
+      '@libp2p/interface': 3.5.0
+      '@libp2p/utils': 7.4.9
+      race-signal: 2.0.0
+      uint8arraylist: 3.0.2
 
   '@mattpiz/elm-test-rs-darwin-arm64@3.0.0-1':
     optional: true
@@ -11148,6 +11244,33 @@ snapshots:
   '@noble/hashes@1.8.0': {}
 
   '@noble/hashes@2.2.0': {}
+
+  '@node-datachannel/android-arm64@0.33.7':
+    optional: true
+
+  '@node-datachannel/darwin-arm64@0.33.7':
+    optional: true
+
+  '@node-datachannel/darwin-x64@0.33.7':
+    optional: true
+
+  '@node-datachannel/linux-arm64-gnu@0.33.7':
+    optional: true
+
+  '@node-datachannel/linux-arm64-musl@0.33.7':
+    optional: true
+
+  '@node-datachannel/linux-x64-gnu@0.33.7':
+    optional: true
+
+  '@node-datachannel/linux-x64-musl@0.33.7':
+    optional: true
+
+  '@node-datachannel/win32-arm64-msvc@0.33.7':
+    optional: true
+
+  '@node-datachannel/win32-x64-msvc@0.33.7':
+    optional: true
 
   '@nodelib/fs.scandir@2.1.5':
     dependencies:
@@ -11487,6 +11610,8 @@ snapshots:
     dependencies:
       tslib: 2.8.1
 
+  '@peculiar/utils@4.2.0': {}
+
   '@peculiar/webcrypto@1.7.1':
     dependencies:
       '@peculiar/asn1-schema': 2.8.0
@@ -11508,62 +11633,59 @@ snapshots:
       tslib: 2.8.1
       tsyringe: 4.10.0
 
-  '@peerbit/any-store-interface@1.1.2':
+  '@peerbit/any-store-interface@1.1.5':
     dependencies:
       '@dao-xyz/borsh': 6.0.1
       uuid: 11.1.1
 
-  '@peerbit/any-store-opfs@1.1.11':
+  '@peerbit/any-store-opfs@1.1.18':
     dependencies:
       '@dao-xyz/borsh': 6.0.1
-      '@peerbit/any-store-interface': 1.1.2
-      '@peerbit/crypto': 3.1.4
-      '@peerbit/logger': 2.0.1
-      '@peerbit/time': 3.0.1
+      '@peerbit/any-store-interface': 1.1.5
+      '@peerbit/crypto': 3.1.8
+      '@peerbit/logger': 2.0.4
+      '@peerbit/time': 3.0.2
       uuid: 11.1.1
 
-  '@peerbit/any-store-rust@0.1.3':
+  '@peerbit/any-store-rust@0.1.8':
     dependencies:
-      '@peerbit/any-store-interface': 1.1.2
+      '@peerbit/any-store-interface': 1.1.5
     optional: true
 
-  '@peerbit/any-store@2.2.13':
+  '@peerbit/any-store@2.2.21':
     dependencies:
-      '@peerbit/any-store-interface': 1.1.2
-      '@peerbit/any-store-opfs': 1.1.11
-      '@peerbit/build-assets': 1.1.0
-      '@peerbit/crypto': 3.1.4
-      '@peerbit/logger': 2.0.1
-      '@peerbit/time': 3.0.1
+      '@peerbit/any-store-interface': 1.1.5
+      '@peerbit/any-store-opfs': 1.1.18
+      '@stablelib/sha256': 2.0.1
       abstract-level: 3.1.1
       classic-level: 3.0.0
       level: 10.0.0
       uuid: 11.1.1
 
-  '@peerbit/blocks-interface@2.1.3':
+  '@peerbit/blocks-interface@2.2.3':
     dependencies:
       '@dao-xyz/borsh': 6.0.1
       '@ipld/dag-cbor': 9.2.7
-      '@peerbit/crypto': 3.1.4
-      '@peerbit/stream-interface': 6.0.13
+      '@peerbit/crypto': 3.1.8
+      '@peerbit/stream-interface': 6.0.18
       multiformats: 13.4.2
 
-  '@peerbit/blocks@4.2.7':
+  '@peerbit/blocks@4.3.8':
     dependencies:
       '@dao-xyz/borsh': 6.0.1
       '@ipld/dag-cbor': 9.2.7
-      '@libp2p/interface': 3.2.5
-      '@libp2p/tcp': 11.0.25
-      '@libp2p/websockets': 10.1.18
-      '@peerbit/any-store': 2.2.13
-      '@peerbit/any-store-interface': 1.1.2
-      '@peerbit/blocks-interface': 2.1.3
-      '@peerbit/cache': 3.1.1
-      '@peerbit/crypto': 3.1.4
-      '@peerbit/logger': 2.0.1
-      '@peerbit/stream': 5.1.4
-      '@peerbit/stream-interface': 6.0.13
-      '@peerbit/time': 3.0.1
+      '@libp2p/interface': 3.5.0
+      '@libp2p/tcp': 11.0.37
+      '@libp2p/websockets': 10.1.31
+      '@peerbit/any-store': 2.2.21
+      '@peerbit/any-store-interface': 1.1.5
+      '@peerbit/blocks-interface': 2.2.3
+      '@peerbit/cache': 3.1.2
+      '@peerbit/crypto': 3.1.8
+      '@peerbit/logger': 2.0.4
+      '@peerbit/stream': 5.2.7
+      '@peerbit/stream-interface': 6.0.18
+      '@peerbit/time': 3.0.2
       multiformats: 13.4.2
       p-defer: 4.0.1
       p-queue: 8.1.1
@@ -11572,50 +11694,50 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@peerbit/build-assets@1.1.0': {}
+  '@peerbit/build-assets@1.1.1': {}
 
-  '@peerbit/cache@3.1.1':
+  '@peerbit/cache@3.1.2':
     dependencies:
       yallist: 5.0.0
 
-  '@peerbit/canonical-client@1.1.43':
+  '@peerbit/canonical-client@1.1.76':
     dependencies:
       '@dao-xyz/borsh': 6.0.1
-      '@libp2p/interface': 3.2.5
-      '@libp2p/peer-id': 6.0.13
+      '@libp2p/interface': 3.5.0
+      '@libp2p/peer-id': 6.0.20
       '@multiformats/multiaddr': 13.0.3
-      '@peerbit/canonical-transport': 1.0.0
-      '@peerbit/crypto': 3.1.4
-      '@peerbit/program': 6.0.40
+      '@peerbit/canonical-transport': 1.0.1
+      '@peerbit/crypto': 3.1.8
+      '@peerbit/program': 6.0.73
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@peerbit/canonical-host@1.0.53(react-native@0.86.0(@babel/core@7.29.0)(react@19.2.8))':
+  '@peerbit/canonical-host@1.0.96(react-native@0.86.0(@babel/core@7.29.0)(react@19.2.8))':
     dependencies:
       '@dao-xyz/borsh': 6.0.1
-      '@libp2p/peer-id': 6.0.13
-      '@peerbit/canonical-transport': 1.0.0
-      '@peerbit/crypto': 3.1.4
-      peerbit: 5.3.12(react-native@0.86.0(@babel/core@7.29.0)(react@19.2.8))
+      '@libp2p/peer-id': 6.0.20
+      '@peerbit/canonical-transport': 1.0.1
+      '@peerbit/crypto': 3.1.8
+      peerbit: 5.4.16(react-native@0.86.0(@babel/core@7.29.0)(react@19.2.8))
     transitivePeerDependencies:
       - bufferutil
       - react-native
       - supports-color
       - utf-8-validate
 
-  '@peerbit/canonical-transport@1.0.0':
+  '@peerbit/canonical-transport@1.0.1':
     dependencies:
       '@dao-xyz/borsh': 6.0.1
 
-  '@peerbit/crypto@3.1.4':
+  '@peerbit/crypto@3.1.8':
     dependencies:
       '@dao-xyz/borsh': 6.0.1
       '@ethersproject/bytes': 5.8.0
       '@ethersproject/strings': 5.8.0
-      '@libp2p/crypto': 5.1.21
-      '@libp2p/interface': 3.2.5
-      '@libp2p/peer-id': 6.0.13
+      '@libp2p/crypto': 5.2.2
+      '@libp2p/interface': 3.5.0
+      '@libp2p/peer-id': 6.0.20
       '@noble/curves': 1.9.7
       '@protobufjs/utf8': 1.1.2
       '@stablelib/sha256': 2.0.1
@@ -11624,36 +11746,36 @@ snapshots:
       multiformats: 13.4.2
       uint8arrays: 5.1.1
 
-  '@peerbit/diagnostics@0.0.1': {}
+  '@peerbit/diagnostics@0.1.1': {}
 
-  '@peerbit/indexer-interface@3.0.8':
+  '@peerbit/indexer-interface@3.1.2':
     dependencies:
       '@dao-xyz/borsh': 6.0.1
-      '@peerbit/crypto': 3.1.4
+      '@peerbit/crypto': 3.1.8
       uint8-varint: 2.0.5
       uuid: 11.1.1
 
-  '@peerbit/indexer-rust@1.0.6':
+  '@peerbit/indexer-rust@1.0.17':
     dependencies:
       '@dao-xyz/borsh': 6.0.1
-      '@peerbit/indexer-interface': 3.0.8
-      '@peerbit/logger': 2.0.1
+      '@peerbit/indexer-interface': 3.1.2
+      '@peerbit/logger': 2.0.4
       uint8arrays: 5.1.1
     optional: true
 
-  '@peerbit/indexer-simple@1.2.12':
+  '@peerbit/indexer-simple@1.3.2':
     dependencies:
       '@dao-xyz/borsh': 6.0.1
-      '@peerbit/indexer-interface': 3.0.8
-      '@peerbit/logger': 2.0.1
+      '@peerbit/indexer-interface': 3.1.2
+      '@peerbit/logger': 2.0.4
       uint8arrays: 5.1.1
 
-  '@peerbit/indexer-sqlite3@3.0.11':
+  '@peerbit/indexer-sqlite3@3.0.26':
     dependencies:
       '@dao-xyz/borsh': 6.0.1
-      '@peerbit/crypto': 3.1.4
-      '@peerbit/indexer-interface': 3.0.8
-      '@peerbit/time': 3.0.1
+      '@peerbit/crypto': 3.1.8
+      '@peerbit/indexer-interface': 3.1.2
+      '@peerbit/time': 3.0.2
       '@sqlite.org/sqlite-wasm': 3.51.1-build2
       better-sqlite3: 12.11.1
       libsodium-wrappers: 0.7.15
@@ -11661,34 +11783,34 @@ snapshots:
       uint8arrays: 5.1.1
       uuid: 11.1.1
 
-  '@peerbit/keychain@1.2.13':
+  '@peerbit/keychain@1.2.21':
     dependencies:
       '@dao-xyz/borsh': 6.0.1
-      '@libp2p/interface': 3.2.5
-      '@libp2p/keychain': 6.1.5
-      '@peerbit/any-store': 2.2.13
-      '@peerbit/crypto': 3.1.4
+      '@libp2p/interface': 3.5.0
+      '@libp2p/keychain': 6.1.12
+      '@peerbit/any-store': 2.2.21
+      '@peerbit/crypto': 3.1.8
 
-  '@peerbit/log-rust@1.1.2':
+  '@peerbit/log-rust@1.1.6':
     optional: true
 
-  '@peerbit/log@6.2.10':
+  '@peerbit/log@6.2.47':
     dependencies:
       '@dao-xyz/borsh': 6.0.1
-      '@peerbit/any-store': 2.2.13
-      '@peerbit/blocks': 4.2.7
-      '@peerbit/blocks-interface': 2.1.3
-      '@peerbit/cache': 3.1.1
-      '@peerbit/crypto': 3.1.4
-      '@peerbit/indexer-interface': 3.0.8
-      '@peerbit/indexer-simple': 1.2.12
-      '@peerbit/indexer-sqlite3': 3.0.11
-      '@peerbit/keychain': 1.2.13
-      '@peerbit/logger': 2.0.1
-      '@peerbit/pubsub-interface': 5.1.7
-      '@peerbit/stream-interface': 6.0.13
-      '@peerbit/time': 3.0.1
-      libp2p: 3.3.7
+      '@peerbit/any-store': 2.2.21
+      '@peerbit/blocks': 4.3.8
+      '@peerbit/blocks-interface': 2.2.3
+      '@peerbit/cache': 3.1.2
+      '@peerbit/crypto': 3.1.8
+      '@peerbit/indexer-interface': 3.1.2
+      '@peerbit/indexer-simple': 1.3.2
+      '@peerbit/indexer-sqlite3': 3.0.26
+      '@peerbit/keychain': 1.2.21
+      '@peerbit/logger': 2.0.4
+      '@peerbit/pubsub-interface': 5.2.4
+      '@peerbit/stream-interface': 6.0.18
+      '@peerbit/time': 3.0.2
+      libp2p: 3.6.2
       libsodium-wrappers: 0.7.15
       p-queue: 8.1.1
       path-browserify: 1.0.1
@@ -11697,143 +11819,144 @@ snapshots:
       uint8arrays: 5.1.1
       uuid: 11.1.1
     optionalDependencies:
-      '@peerbit/log-rust': 1.1.2
+      '@peerbit/log-rust': 1.1.6
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@peerbit/logger@2.0.1':
+  '@peerbit/logger@2.0.4':
     dependencies:
-      '@libp2p/logger': 6.2.11
+      '@libp2p/logger': 6.2.18
 
-  '@peerbit/native-backbone@0.2.3':
+  '@peerbit/native-backbone@0.2.19':
     dependencies:
-      '@peerbit/blocks-interface': 2.1.3
+      '@peerbit/blocks-interface': 2.2.3
       classic-level: 3.0.0
     optional: true
 
-  '@peerbit/network-rust@0.1.3':
+  '@peerbit/network-rust@0.1.7':
     dependencies:
-      '@peerbit/time': 3.0.1
+      '@peerbit/time': 3.0.2
       p-defer: 4.0.1
     optional: true
 
-  '@peerbit/program@6.0.40':
+  '@peerbit/program@6.0.73':
     dependencies:
       '@dao-xyz/borsh': 6.0.1
-      '@libp2p/interface': 3.2.5
+      '@libp2p/interface': 3.5.0
       '@multiformats/multiaddr': 13.0.3
-      '@peerbit/any-store-interface': 1.1.2
-      '@peerbit/blocks': 4.2.7
-      '@peerbit/blocks-interface': 2.1.3
-      '@peerbit/crypto': 3.1.4
-      '@peerbit/indexer-interface': 3.0.8
-      '@peerbit/keychain': 1.2.13
-      '@peerbit/logger': 2.0.1
-      '@peerbit/pubsub': 5.3.5
-      '@peerbit/pubsub-interface': 5.1.7
-      '@peerbit/stream-interface': 6.0.13
-      '@peerbit/time': 3.0.1
+      '@peerbit/any-store-interface': 1.1.5
+      '@peerbit/blocks': 4.3.8
+      '@peerbit/blocks-interface': 2.2.3
+      '@peerbit/crypto': 3.1.8
+      '@peerbit/indexer-interface': 3.1.2
+      '@peerbit/keychain': 1.2.21
+      '@peerbit/logger': 2.0.4
+      '@peerbit/pubsub': 5.4.17
+      '@peerbit/pubsub-interface': 5.2.4
+      '@peerbit/stream-interface': 6.0.18
+      '@peerbit/time': 3.0.2
       multiformats: 13.4.2
       p-queue: 8.1.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@peerbit/pubsub-interface@5.1.7':
+  '@peerbit/pubsub-interface@5.2.4':
     dependencies:
       '@dao-xyz/borsh': 6.0.1
-      '@libp2p/interface': 3.2.5
-      '@peerbit/crypto': 3.1.4
-      '@peerbit/stream-interface': 6.0.13
-      uint8arraylist: 2.4.9
+      '@libp2p/interface': 3.5.0
+      '@peerbit/crypto': 3.1.8
+      '@peerbit/stream-interface': 6.0.18
+      uint8arraylist: 3.0.2
 
-  '@peerbit/pubsub@5.3.5':
+  '@peerbit/pubsub@5.4.17':
     dependencies:
       '@dao-xyz/borsh': 6.0.1
-      '@libp2p/circuit-relay-v2': 4.2.10
-      '@libp2p/crypto': 5.1.21
-      '@libp2p/identify': 4.1.11
-      '@libp2p/interface': 3.2.5
-      '@libp2p/tcp': 11.0.25
-      '@libp2p/websockets': 10.1.18
+      '@libp2p/circuit-relay-v2': 4.2.22
+      '@libp2p/crypto': 5.2.2
+      '@libp2p/identify': 4.1.23
+      '@libp2p/interface': 3.5.0
+      '@libp2p/tcp': 11.0.37
+      '@libp2p/websockets': 10.1.31
       '@multiformats/multiaddr': 13.0.3
-      '@peerbit/any-store-interface': 1.1.2
-      '@peerbit/crypto': 3.1.4
-      '@peerbit/logger': 2.0.1
-      '@peerbit/pubsub-interface': 5.1.7
-      '@peerbit/stream': 5.1.4
-      '@peerbit/stream-interface': 6.0.13
-      '@peerbit/time': 3.0.1
+      '@peerbit/any-store-interface': 1.1.5
+      '@peerbit/crypto': 3.1.8
+      '@peerbit/logger': 2.0.4
+      '@peerbit/pubsub-interface': 5.2.4
+      '@peerbit/stream': 5.2.7
+      '@peerbit/stream-interface': 6.0.18
+      '@peerbit/time': 3.0.2
       any-signal: 4.2.0
-      it-length-prefixed: 10.0.2
+      it-length-prefixed: 11.0.1
       it-pipe: 3.0.1
       it-pushable: 3.2.4
       p-defer: 4.0.1
-      uint8arraylist: 2.4.9
+      uint8arraylist: 3.0.2
       uint8arrays: 5.1.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@peerbit/riblt@1.2.0': {}
+  '@peerbit/riblt@1.2.2': {}
 
-  '@peerbit/rpc@6.1.8':
+  '@peerbit/rpc@6.2.9':
     dependencies:
       '@dao-xyz/borsh': 6.0.1
-      '@peerbit/crypto': 3.1.4
-      '@peerbit/logger': 2.0.1
-      '@peerbit/program': 6.0.40
-      '@peerbit/pubsub': 5.3.5
-      '@peerbit/pubsub-interface': 5.1.7
-      '@peerbit/stream-interface': 6.0.13
-      '@peerbit/time': 3.0.1
+      '@peerbit/crypto': 3.1.8
+      '@peerbit/diagnostics': 0.1.1
+      '@peerbit/logger': 2.0.4
+      '@peerbit/program': 6.0.73
+      '@peerbit/pubsub': 5.4.17
+      '@peerbit/pubsub-interface': 5.2.4
+      '@peerbit/stream-interface': 6.0.18
+      '@peerbit/time': 3.0.2
       p-defer: 4.0.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@peerbit/shared-log-proxy@2.0.59(react-native@0.86.0(@babel/core@7.29.0)(react@19.2.8))':
+  '@peerbit/shared-log-proxy@2.0.135(react-native@0.86.0(@babel/core@7.29.0)(react@19.2.8))':
     dependencies:
       '@dao-xyz/borsh': 6.0.1
       '@dao-xyz/borsh-rpc': 2.0.5
-      '@peerbit/canonical-client': 1.1.43
-      '@peerbit/canonical-host': 1.0.53(react-native@0.86.0(@babel/core@7.29.0)(react@19.2.8))
-      '@peerbit/crypto': 3.1.4
-      '@peerbit/indexer-interface': 3.0.8
-      '@peerbit/log': 6.2.10
-      '@peerbit/program': 6.0.40
-      '@peerbit/shared-log': 13.2.15
+      '@peerbit/canonical-client': 1.1.76
+      '@peerbit/canonical-host': 1.0.96(react-native@0.86.0(@babel/core@7.29.0)(react@19.2.8))
+      '@peerbit/crypto': 3.1.8
+      '@peerbit/indexer-interface': 3.1.2
+      '@peerbit/log': 6.2.47
+      '@peerbit/program': 6.0.73
+      '@peerbit/shared-log': 16.0.50
     transitivePeerDependencies:
       - bufferutil
       - react-native
       - supports-color
       - utf-8-validate
 
-  '@peerbit/shared-log-rust@0.1.3':
+  '@peerbit/shared-log-rust@0.1.10':
     optional: true
 
-  '@peerbit/shared-log@13.2.15':
+  '@peerbit/shared-log@16.0.50':
     dependencies:
       '@dao-xyz/borsh': 6.0.1
-      '@libp2p/crypto': 5.1.21
-      '@peerbit/any-store': 2.2.13
-      '@peerbit/blocks': 4.2.7
-      '@peerbit/blocks-interface': 2.1.3
-      '@peerbit/cache': 3.1.1
-      '@peerbit/crypto': 3.1.4
-      '@peerbit/diagnostics': 0.0.1
-      '@peerbit/indexer-interface': 3.0.8
-      '@peerbit/indexer-sqlite3': 3.0.11
-      '@peerbit/log': 6.2.10
-      '@peerbit/logger': 2.0.1
-      '@peerbit/program': 6.0.40
-      '@peerbit/pubsub': 5.3.5
-      '@peerbit/pubsub-interface': 5.1.7
-      '@peerbit/riblt': 1.2.0
-      '@peerbit/rpc': 6.1.8
-      '@peerbit/stream-interface': 6.0.13
-      '@peerbit/time': 3.0.1
+      '@libp2p/crypto': 5.2.2
+      '@peerbit/any-store': 2.2.21
+      '@peerbit/blocks': 4.3.8
+      '@peerbit/blocks-interface': 2.2.3
+      '@peerbit/cache': 3.1.2
+      '@peerbit/crypto': 3.1.8
+      '@peerbit/diagnostics': 0.1.1
+      '@peerbit/indexer-interface': 3.1.2
+      '@peerbit/indexer-sqlite3': 3.0.26
+      '@peerbit/log': 6.2.47
+      '@peerbit/logger': 2.0.4
+      '@peerbit/program': 6.0.73
+      '@peerbit/pubsub': 5.4.17
+      '@peerbit/pubsub-interface': 5.2.4
+      '@peerbit/riblt': 1.2.2
+      '@peerbit/rpc': 6.2.9
+      '@peerbit/stream-interface': 6.0.18
+      '@peerbit/time': 3.0.2
       json-stringify-deterministic: 1.0.14
       p-defer: 4.0.1
       p-each-series: 3.0.0
@@ -11842,35 +11965,35 @@ snapshots:
       pino: 9.14.0
       uint8arrays: 5.1.1
     optionalDependencies:
-      '@peerbit/native-backbone': 0.2.3
-      '@peerbit/shared-log-rust': 0.1.3
+      '@peerbit/native-backbone': 0.2.19
+      '@peerbit/shared-log-rust': 0.1.10
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@peerbit/stream-interface@6.0.13':
+  '@peerbit/stream-interface@6.0.18':
     dependencies:
       '@dao-xyz/borsh': 6.0.1
-      '@libp2p/interface': 3.2.5
-      '@peerbit/crypto': 3.1.4
-      uint8arraylist: 2.4.9
+      '@libp2p/interface': 3.5.0
+      '@peerbit/crypto': 3.1.8
+      uint8arraylist: 3.0.2
 
-  '@peerbit/stream@5.1.4':
+  '@peerbit/stream@5.2.7':
     dependencies:
-      '@chainsafe/libp2p-noise': 17.0.0
-      '@chainsafe/libp2p-yamux': 8.0.1
       '@dao-xyz/borsh': 6.0.1
-      '@libp2p/interface': 3.2.5
-      '@libp2p/interface-internal': 3.1.10
-      '@libp2p/tcp': 11.0.25
-      '@libp2p/websockets': 10.1.18
+      '@libp2p/interface': 3.5.0
+      '@libp2p/interface-internal': 3.3.1
+      '@libp2p/noise': 17.0.16
+      '@libp2p/tcp': 11.0.37
+      '@libp2p/websockets': 10.1.31
+      '@libp2p/yamux': 8.0.16
       '@multiformats/multiaddr': 13.0.3
       '@multiformats/multiaddr-matcher': 3.0.2
-      '@peerbit/cache': 3.1.1
-      '@peerbit/crypto': 3.1.4
-      '@peerbit/logger': 2.0.1
-      '@peerbit/stream-interface': 6.0.13
-      '@peerbit/time': 3.0.1
+      '@peerbit/cache': 3.1.2
+      '@peerbit/crypto': 3.1.8
+      '@peerbit/logger': 2.0.4
+      '@peerbit/stream-interface': 6.0.18
+      '@peerbit/time': 3.0.2
       abortable-iterator: 5.1.0
       any-signal: 4.2.0
       fast-fifo: 1.3.2
@@ -11878,7 +12001,7 @@ snapshots:
       it-length-prefixed: 10.0.2
       it-pipe: 3.0.1
       it-pushable: 3.2.4
-      libp2p: 3.3.7
+      libp2p: 3.6.2
       p-defer: 4.0.1
       p-queue: 8.1.1
       uint8arraylist: 2.4.9
@@ -11888,7 +12011,7 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@peerbit/time@3.0.1': {}
+  '@peerbit/time@3.0.2': {}
 
   '@pinojs/redact@0.4.0': {}
 
@@ -12258,7 +12381,7 @@ snapshots:
 
   '@sinclair/typebox@0.27.12': {}
 
-  '@sindresorhus/fnv1a@3.1.0': {}
+  '@sindresorhus/fnv1a@4.0.0': {}
 
   '@sindresorhus/is@4.6.0': {}
 
@@ -12822,6 +12945,10 @@ snapshots:
       pvutils: 1.1.5
       tslib: 2.8.1
 
+  asn1js@4.1.0:
+    dependencies:
+      '@peculiar/utils': 4.2.0
+
   assert-plus@0.2.0: {}
 
   assert-plus@1.0.0: {}
@@ -13214,6 +13341,8 @@ snapshots:
   caseless@0.12.0: {}
 
   cborg@5.1.8: {}
+
+  cborg@7.0.2: {}
 
   chalk@1.1.3:
     dependencies:
@@ -13883,7 +14012,7 @@ snapshots:
 
   datastore-core@11.0.4:
     dependencies:
-      '@libp2p/logger': 6.2.11
+      '@libp2p/logger': 6.2.18
       interface-datastore: 9.0.3
       interface-store: 7.0.2
       it-drain: 3.0.12
@@ -13896,7 +14025,7 @@ snapshots:
 
   datastore-core@12.0.1:
     dependencies:
-      '@libp2p/logger': 6.2.11
+      '@libp2p/logger': 6.2.18
       abort-error: 1.0.2
       interface-datastore: 10.0.1
       interface-store: 8.0.0
@@ -15980,19 +16109,19 @@ snapshots:
 
   leven@3.1.0: {}
 
-  libp2p@3.3.7:
+  libp2p@3.6.2:
     dependencies:
       '@chainsafe/is-ip': 2.1.0
       '@chainsafe/netmask': 2.0.0
-      '@libp2p/crypto': 5.1.21
-      '@libp2p/interface': 3.2.5
-      '@libp2p/interface-internal': 3.1.10
-      '@libp2p/logger': 6.2.11
-      '@libp2p/multistream-select': 7.0.25
-      '@libp2p/peer-collections': 7.0.25
-      '@libp2p/peer-id': 6.0.13
-      '@libp2p/peer-store': 12.0.25
-      '@libp2p/utils': 7.3.1
+      '@libp2p/crypto': 5.2.2
+      '@libp2p/interface': 3.5.0
+      '@libp2p/interface-internal': 3.3.1
+      '@libp2p/logger': 6.2.18
+      '@libp2p/multistream-select': 7.0.37
+      '@libp2p/peer-collections': 7.0.37
+      '@libp2p/peer-id': 6.0.20
+      '@libp2p/peer-store': 12.0.39
+      '@libp2p/utils': 7.4.9
       '@multiformats/dns': 1.0.13
       '@multiformats/multiaddr': 13.0.3
       '@multiformats/multiaddr-matcher': 3.0.2
@@ -16001,11 +16130,11 @@ snapshots:
       interface-datastore: 10.0.1
       it-merge: 3.0.14
       it-parallel: 3.0.16
-      main-event: 1.0.4
+      main-event: 1.0.5
       multiformats: 14.0.0
       p-defer: 4.0.1
-      p-event: 7.1.0
-      p-retry: 8.0.0
+      p-event: 8.0.2
+      p-retry: 9.0.0
       progress-events: 1.1.0
       race-signal: 2.0.0
       uint8arrays: 6.1.1
@@ -16167,6 +16296,8 @@ snapshots:
       '@jridgewell/sourcemap-codec': 1.5.5
 
   main-event@1.0.4: {}
+
+  main-event@1.0.5: {}
 
   make-error@1.3.6: {}
 
@@ -16828,9 +16959,19 @@ snapshots:
   node-addon-api@7.1.1:
     optional: true
 
-  node-datachannel@0.32.3:
+  node-datachannel@0.33.7:
     dependencies:
-      prebuild-install: 7.1.3
+      detect-libc: 2.1.2
+    optionalDependencies:
+      '@node-datachannel/android-arm64': 0.33.7
+      '@node-datachannel/darwin-arm64': 0.33.7
+      '@node-datachannel/darwin-x64': 0.33.7
+      '@node-datachannel/linux-arm64-gnu': 0.33.7
+      '@node-datachannel/linux-arm64-musl': 0.33.7
+      '@node-datachannel/linux-x64-gnu': 0.33.7
+      '@node-datachannel/linux-x64-musl': 0.33.7
+      '@node-datachannel/win32-arm64-msvc': 0.33.7
+      '@node-datachannel/win32-x64-msvc': 0.33.7
 
   node-elm-compiler@5.0.6:
     dependencies:
@@ -17196,6 +17337,10 @@ snapshots:
     dependencies:
       p-timeout: 7.0.1
 
+  p-event@8.0.2:
+    dependencies:
+      p-timeout: 8.1.0
+
   p-finally@1.0.0: {}
 
   p-limit@1.3.0:
@@ -17238,13 +17383,15 @@ snapshots:
       eventemitter3: 5.0.4
       p-timeout: 7.0.1
 
-  p-retry@8.0.0:
+  p-retry@9.0.0:
     dependencies:
       is-network-error: 1.3.2
 
   p-timeout@6.1.4: {}
 
   p-timeout@7.0.1: {}
+
+  p-timeout@8.1.0: {}
 
   p-try@1.0.0: {}
 
@@ -17430,51 +17577,51 @@ snapshots:
 
   peek-readable@4.1.0: {}
 
-  peerbit@5.3.12(react-native@0.86.0(@babel/core@7.29.0)(react@19.2.8)):
+  peerbit@5.4.16(react-native@0.86.0(@babel/core@7.29.0)(react@19.2.8)):
     dependencies:
-      '@chainsafe/libp2p-noise': 17.0.0
-      '@chainsafe/libp2p-yamux': 8.0.1
       '@dao-xyz/borsh': 6.0.1
       '@dao-xyz/datastore-level': 11.2.0
-      '@libp2p/circuit-relay-v2': 4.2.10
-      '@libp2p/crypto': 5.1.21
-      '@libp2p/identify': 4.1.11
-      '@libp2p/interface': 3.2.5
-      '@libp2p/keychain': 6.1.5
-      '@libp2p/tcp': 11.0.25
-      '@libp2p/webrtc': 6.0.28(react-native@0.86.0(@babel/core@7.29.0)(react@19.2.8))
-      '@libp2p/websockets': 10.1.18
+      '@libp2p/circuit-relay-v2': 4.2.22
+      '@libp2p/crypto': 5.2.2
+      '@libp2p/identify': 4.1.23
+      '@libp2p/interface': 3.5.0
+      '@libp2p/keychain': 6.1.12
+      '@libp2p/noise': 17.0.16
+      '@libp2p/tcp': 11.0.37
+      '@libp2p/webrtc': 6.1.0(react-native@0.86.0(@babel/core@7.29.0)(react@19.2.8))
+      '@libp2p/websockets': 10.1.31
+      '@libp2p/yamux': 8.0.16
       '@multiformats/multiaddr': 13.0.3
       '@multiformats/multiaddr-matcher': 3.0.2
-      '@peerbit/any-store': 2.2.13
-      '@peerbit/any-store-opfs': 1.1.11
-      '@peerbit/blocks': 4.2.7
-      '@peerbit/build-assets': 1.1.0
-      '@peerbit/crypto': 3.1.4
-      '@peerbit/indexer-interface': 3.0.8
-      '@peerbit/indexer-simple': 1.2.12
-      '@peerbit/indexer-sqlite3': 3.0.11
-      '@peerbit/keychain': 1.2.13
-      '@peerbit/logger': 2.0.1
-      '@peerbit/program': 6.0.40
-      '@peerbit/pubsub': 5.3.5
-      '@peerbit/stream': 5.1.4
-      '@peerbit/stream-interface': 6.0.13
-      '@peerbit/time': 3.0.1
+      '@peerbit/any-store': 2.2.21
+      '@peerbit/any-store-opfs': 1.1.18
+      '@peerbit/blocks': 4.3.8
+      '@peerbit/build-assets': 1.1.1
+      '@peerbit/crypto': 3.1.8
+      '@peerbit/indexer-interface': 3.1.2
+      '@peerbit/indexer-simple': 1.3.2
+      '@peerbit/indexer-sqlite3': 3.0.26
+      '@peerbit/keychain': 1.2.21
+      '@peerbit/logger': 2.0.4
+      '@peerbit/program': 6.0.73
+      '@peerbit/pubsub': 5.4.17
+      '@peerbit/stream': 5.2.7
+      '@peerbit/stream-interface': 6.0.18
+      '@peerbit/time': 3.0.2
       '@sqlite.org/sqlite-wasm': 3.51.1-build2
       level: 10.0.0
-      libp2p: 3.3.7
+      libp2p: 3.6.2
       libsodium-wrappers: 0.7.15
       memory-level: 3.1.0
       p-queue: 8.1.1
       path-browserify: 1.0.1
       uint8arrays: 5.1.1
     optionalDependencies:
-      '@peerbit/any-store-rust': 0.1.3
-      '@peerbit/indexer-rust': 1.0.6
-      '@peerbit/log-rust': 1.1.2
-      '@peerbit/native-backbone': 0.2.3
-      '@peerbit/network-rust': 0.1.3
+      '@peerbit/any-store-rust': 0.1.8
+      '@peerbit/indexer-rust': 1.0.17
+      '@peerbit/log-rust': 1.1.6
+      '@peerbit/native-backbone': 0.2.19
+      '@peerbit/network-rust': 0.1.7
     transitivePeerDependencies:
       - bufferutil
       - react-native
@@ -17722,12 +17869,6 @@ snapshots:
       '@protobufjs/utf8': 1.1.2
       '@types/node': 25.9.1
       long: 5.3.2
-
-  protons-runtime@5.6.0:
-    dependencies:
-      uint8-varint: 2.0.5
-      uint8arraylist: 2.4.9
-      uint8arrays: 5.1.1
 
   protons-runtime@7.0.0:
     dependencies:

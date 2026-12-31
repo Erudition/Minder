@@ -24,7 +24,7 @@ import { connectServiceWorker, connectSharedWorker, PeerbitCanonicalClient, type
 import { CanonicalConnection, CanonicalChannelMessage, CanonicalFrame } from '@peerbit/canonical-transport';
 import { deserialize } from '@dao-xyz/borsh';
 import { MinderLog } from './minder-log.js';
-import { minderLogAdapter, type MinderLogProxy } from './minder-log-client-adapter.js';
+import { AppendAckTimeoutError, minderLogAdapter, setInboundListener, type MinderLogProxy } from './minder-log-client-adapter.js';
 import { registerSW } from 'virtual:pwa-register';
 
 // Monkey patch CanonicalConnection.prototype.onMessage to survive instanceof mismatch across bundler chunks
@@ -79,7 +79,21 @@ import '@ionic/core/css/display.css';
 
 
 
-addEventListener("error", (event) => {alert(event.message + "\n filename: " + event.filename + "\n line: " + event.lineno + "\n column: " + event.colno + "\n error: " + event.error)});
+// An uncaught error is logged and shown as a toast. It used to be shown as a
+// modal alert, which blocks the page until it is dismissed: while it is up,
+// nothing reconnects, nothing syncs and nothing can be typed. One toast per ten
+// seconds, so an error that repeats does not become a stream of them.
+let lastErrorToastAt = 0;
+const reportPageError = (what: string): void => {
+  console.error(what);
+  if (Date.now() - lastErrorToastAt < 10_000) return;
+  lastErrorToastAt = Date.now();
+  void Toast.show({ text: "Something went wrong. The details are in the console.", duration: "long" }).catch(() => undefined);
+};
+addEventListener("error", (event) =>
+  reportPageError(`${event.message}\n filename: ${event.filename}\n line: ${event.lineno}\n column: ${event.colno}\n error: ${String(event.error)}`),
+);
+addEventListener("unhandledrejection", (event) => reportPageError(`Unhandled rejection: ${String(event.reason)}`));
 
 function updateLoadInfo(message : string) : void {
   const el = document.getElementById("load-info");
@@ -88,11 +102,66 @@ function updateLoadInfo(message : string) : void {
 updateLoadInfo("Starting JS");
 
 const PROGRAM_ADDRESS_KEY = "minder-peerbit-program-address";
-const URL_SHARE_DATA_WAIT_MS = 20_000; // 20 seconds for head exchange on cross-browser ?program= shares
+const URL_SHARE_DATA_WAIT_MS = 20_000; // no entry at all within this time: a share URL is treated as not found
+// Once entries have started to arrive, keep waiting while their number keeps
+// growing. A longer history can take a while to come across, and the old check
+// gave up on it while the data was still on its way. The quiet period is short
+// because the list keeps updating once it is shown: the worker tells the page
+// whenever its log grows.
+const URL_SHARE_DATA_IDLE_MS = 5_000; // stop waiting this long after the last new entry
+const URL_SHARE_DATA_MAX_WAIT_MS = 3 * 60_000; // never wait longer than this in total
+// Upper bound on opening a shared program whose block has to come from a peer.
+// Through the public relays that fetch has taken anywhere from 5 seconds to
+// over 30, so a shorter bound reported real shares as not found. The page
+// enforces this itself: the library's timeout does not cover the time spent
+// resolving providers, which is where the open waits when nobody serves the
+// program.
+const URL_SHARE_OPEN_TIMEOUT_MS = 60_000;
+// After this long the page says it is still looking, so the wait is not silent.
+const URL_SHARE_STILL_LOOKING_MS = 10_000;
+// The worker's host closes a control connection that has been idle for two
+// minutes, which is how a page that has gone away releases its program. This
+// ping keeps a live page's connection active. It is separate from the worker
+// keep-alive, which does not travel over the canonical port. Failures are left
+// to the page's own reconnect logic.
+const PORT_KEEPALIVE_MS = 20_000;
+const startPortKeepAlive = (client: any): void => {
+  client?.startKeepAlive?.({ intervalMs: PORT_KEEPALIVE_MS, closeOnFail: false });
+};
+// The browser stops the service worker after about 30 s without a message
+// addressed to it, and the page's channel then leads nowhere. A message posted
+// through navigator.serviceWorker.controller keeps it alive, so the page sends
+// one regularly, in foreground and background tabs alike.
+const SW_KEEPALIVE_MS = 20_000;
+const SW_KEEPALIVE_OP = "__minder_keepalive";
+// Nothing heard from the service worker for this long suggests it was stopped.
+const SW_SILENCE_MS = 40_000;
+// How often a page that is open asks its worker whether its channel still works,
+// and how long that question may take.
+const LIVENESS_CHECK_MS = 15_000;
+const LIVENESS_TIMEOUT_MS = 12_000;
+// A locally held program usually opens in a second, but the call never returns at
+// all if the channel dies under it, so it is bounded and tried again.
+const STORED_OPEN_TIMEOUT_MS = 45_000;
+// Ops that could not be appended are kept, also across reloads, together with
+// the program they belong to.
+const PENDING_OPS_KEY = "minder-pending-ops";
 
 async function sha256Bytes(text: string): Promise<Uint8Array> {
   const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return new Uint8Array(hashBuffer);
+}
+
+// Reject if `promise` has not settled within `ms`. The underlying work keeps
+// running; callers must not rely on it being cancelled.
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (value) => { clearTimeout(timer); resolve(value); },
+      (error) => { clearTimeout(timer); reject(error); },
+    );
+  });
 }
 
 async function readPassphraseSilently(): Promise<string | undefined> {
@@ -142,9 +211,13 @@ async function startElmApp() {
     } catch (error) {
         console.error("Failed to read stored program address; continuing without one.", error);
     }
-    // Cross-browser sync: allow sharing a program address via ?program=<address>
+    // Cross-browser sync: allow sharing a program address via ?program=<address>.
+    // An address in the URL takes precedence over a stored one: whoever opened
+    // this link asked for that program. It is also what makes the open bounded
+    // and the empty-data wait apply. continueAfterOpen stores the opened
+    // address, so the shared program replaces the stored one.
     const urlProgramAddress = new URLSearchParams(window.location.search).get('program');
-    if (!storedProgramAddress && urlProgramAddress) {
+    if (urlProgramAddress) {
         storedProgramAddress = urlProgramAddress;
         programAddressFromUrl = true;
         console.log("RELOAD DEBUG: Using program address from URL param:", storedProgramAddress);
@@ -167,6 +240,27 @@ async function startElmApp() {
         console.error("SW registration failed:", e);
         return undefined;
       });
+      // Pick up a new build on every load. A worker that has installed but is
+      // waiting for the old one's pages to go away is told to take over; the
+      // page reconnects when the browser hands it to the new worker.
+      if (registration) {
+        // The old worker must also let go: a pending lifetime extension of its
+        // own keeps the new one from activating.
+        const takeOver = (): void => {
+          registration.waiting?.postMessage("SKIP_WAITING");
+          navigator.serviceWorker.controller?.postMessage({ op: "__minder_handover" });
+        };
+        registration.addEventListener("updatefound", () => {
+          // Keep the worker itself: once it is installed it has left the
+          // registration's `installing` slot for its `waiting` one.
+          const worker = registration.installing;
+          worker?.addEventListener("statechange", () => {
+            if (worker.state === "installed") takeOver();
+          });
+        });
+        takeOver();
+        void registration.update().catch(() => undefined);
+      }
       const swReady = await Promise.race([
         navigator.serviceWorker.ready.catch((e) => {
           console.error("navigator.serviceWorker.ready failed:", e);
@@ -222,11 +316,301 @@ async function startElmApp() {
       if (loadInfo) loadInfo.style.display = "none";
       return;
     }
-    const peer = await PeerbitCanonicalClient.create(client, { adapters: [minderLogAdapter] });
+    let peer = await PeerbitCanonicalClient.create(client, { adapters: [minderLogAdapter] });
+    startPortKeepAlive(client);
     updateLoadInfo("Opening MinderLog");
     let proxy: MinderLogProxy | undefined;
     let result: any;
     console.log("RELOAD DEBUG: storedProgramAddress is:", storedProgramAddress);
+
+    // ---- Appends, acknowledgement and reconnect -------------------------------
+    // An append only counts as stored once the service worker broadcasts it
+    // back. If that does not happen, the browser has probably stopped the
+    // worker; the page reconnects, reopens the program and sends the op again.
+    // Ops that still cannot be appended are kept and reported, never dropped.
+    let app: any;
+    let lastHeardFromSw = Date.now();
+    let reconnecting: Promise<void> | undefined;
+    let flushing: Promise<void> | undefined;
+    const pending: { address?: string; ops: string[] } = { ops: [] };
+    const encoder = new TextEncoder();
+
+    setInboundListener(() => { lastHeardFromSw = Date.now(); });
+
+    const loadPendingOps = async (): Promise<void> => {
+      try {
+        const res = await Preferences.get({ key: PENDING_OPS_KEY });
+        const parsed = res.value ? JSON.parse(res.value) : undefined;
+        if (parsed && typeof parsed.address === "string" && Array.isArray(parsed.ops)) {
+          pending.address = parsed.address;
+          pending.ops = parsed.ops.filter((op: unknown) => typeof op === "string" && op.length > 0);
+        }
+      } catch (error) {
+        console.error("Could not read pending ops; continuing without them.", error);
+      }
+    };
+    // Only removes the stored record when it belongs to the current program, so
+    // ops saved for another program stay in storage for that program.
+    const savePendingOps = async (): Promise<void> => {
+      try {
+        if (pending.ops.length > 0) {
+          await Preferences.set({ key: PENDING_OPS_KEY, value: JSON.stringify(pending) });
+          return;
+        }
+        const res = await Preferences.get({ key: PENDING_OPS_KEY });
+        const parsed = res.value ? JSON.parse(res.value) : undefined;
+        if (parsed && parsed.address === pending.address) {
+          await Preferences.remove({ key: PENDING_OPS_KEY });
+        }
+      } catch (error) {
+        console.error("Could not save pending ops.", error);
+      }
+    };
+    const opsInLog = async (): Promise<string[]> => {
+      if (!proxy) return [];
+      const decoder = new TextDecoder();
+      const ops: string[] = [];
+      for (const entry of await proxy.log.toArray()) {
+        const value = await Promise.resolve(entry.getPayloadValue());
+        if (value instanceof Uint8Array) ops.push(decoder.decode(value));
+        else if (typeof value === "string") ops.push(value);
+      }
+      return ops;
+    };
+
+    // Reconnect to the service worker and reopen the current program. The
+    // connect message starts the worker if the browser has stopped it.
+    const openHost = async (): Promise<void> => {
+      const oldProxy = proxy;
+      proxy = undefined;
+      // Closing talks to the worker, which may be gone. Do not wait on that.
+      await withTimeout(Promise.resolve(oldProxy?.close()), 1_000, "close timed out")
+        .catch(() => console.warn("The old channel did not close within 1 s. The service worker was probably stopped."));
+      const registration = await navigator.serviceWorker.getRegistration();
+      const swTarget = navigator.serviceWorker.controller || registration?.active;
+      if (!swTarget) throw new Error("No service worker to connect to");
+      const nextClient = await connectServiceWorker({ serviceWorker: swTarget, timeoutMs: 30_000 });
+      if (!nextClient) throw new Error("Connecting to the service worker failed");
+      client = nextClient;
+      peer = await PeerbitCanonicalClient.create(client, { adapters: [minderLogAdapter] });
+      startPortKeepAlive(client);
+      if (!storedProgramAddress) throw new Error("No program address to reopen");
+      const reopened = await peer.open(storedProgramAddress);
+      proxy = reopened?.proxy || reopened;
+      lastHeardFromSw = Date.now();
+      attachSyncListener();
+    };
+
+    // The ops text last handed to Elm, so that an unchanged log is not sent again.
+    let lastSentOps = "";
+    let refreshing: Promise<void> | undefined;
+    let refreshQueued = false;
+    // Bring the list up to date from the log. One read runs at a time, and events
+    // that arrive during a read collapse into a single later read.
+    const refreshFromLog = async (): Promise<void> => {
+      if (refreshing) {
+        refreshQueued = true;
+        return refreshing;
+      }
+      refreshing = (async () => {
+        do {
+          refreshQueued = false;
+          const opText = (await opsInLog()).join("❃");
+          if (opText === lastSentOps) continue;
+          lastSentOps = opText;
+          if (opText && app?.ports.replicatorIn) {
+            console.log("SENDING LOG TO ELM:", opText.length);
+            app.ports.replicatorIn.send(opText);
+          }
+        } while (refreshQueued);
+      })().finally(() => {
+        refreshing = undefined;
+      });
+      return refreshing;
+    };
+    // Runs on the proxy's events. "change" is our own broadcast of an append made
+    // through this page. "join" is the worker reporting that entries were joined
+    // into the log, which is what another device's entries look like.
+    // "replication:change" fires many times while replication is in progress.
+    const onSyncChange = (): void => {
+      void refreshFromLog().catch((error) => console.warn("Could not refresh the list from the log.", error));
+    };
+    // Attached again after every reconnect, to the proxy that is current then.
+    const attachSyncListener = (): void => {
+      if (!proxy) return;
+      proxy.events.addEventListener("change", onSyncChange);
+      proxy.events.addEventListener("join", onSyncChange);
+      proxy.events.addEventListener("replication:change", onSyncChange);
+    };
+
+    // Three attempts: at once, after 1 s and after 3 s.
+    const reconnect = (): Promise<void> => {
+      if (!reconnecting) {
+        reconnecting = (async () => {
+          for (const delayMs of [0, 1_000, 3_000]) {
+            if (delayMs > 0) {
+              await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+            }
+            try {
+              await openHost();
+              console.log("Reconnected to the service worker");
+              return;
+            } catch (error) {
+              console.error("Reconnecting to the service worker failed:", error);
+            }
+          }
+          throw new Error("Could not reconnect to the service worker");
+        })().finally(() => {
+          reconnecting = undefined;
+        });
+      }
+      return reconnecting;
+    };
+
+    // Set when the log must be read before the next append: after a reconnect,
+    // or at startup with ops saved by an earlier session. An append that timed
+    // out may have landed after all, and resending it would duplicate it. The
+    // log is not read at other times, because on a channel whose worker is gone
+    // that read would itself hang.
+    let needsLogRead = false;
+
+    // Send the queued ops in order. One flush runs at a time.
+    const flushPendingOps = (): Promise<void> => {
+      if (!flushing) {
+        flushing = (async () => {
+          let known: Set<string> | undefined;
+          let reconnects = 0;
+          while (pending.ops.length > 0) {
+            const op = pending.ops[0];
+            try {
+              if (!proxy) {
+                await reconnect();
+                needsLogRead = true;
+              }
+              if (needsLogRead) {
+                known = new Set(await opsInLog());
+                needsLogRead = false;
+              }
+              if (!known || !known.has(op)) {
+                const appendFn = proxy ? (proxy as any).append : undefined;
+                if (!appendFn) throw new Error("No path to append to the log");
+                await appendFn(encoder.encode(op));
+                known?.add(op);
+              }
+              pending.ops.shift();
+            } catch (error) {
+              if (error instanceof AppendAckTimeoutError && reconnects < 3) {
+                reconnects += 1;
+                await reconnect();
+                needsLogRead = true;
+                continue;
+              }
+              throw error;
+            } finally {
+              await savePendingOps();
+            }
+          }
+        })().finally(() => {
+          flushing = undefined;
+        });
+      }
+      return flushing;
+    };
+
+    const sendOps = async (ops: string[]): Promise<void> => {
+      pending.ops.push(...ops);
+      await savePendingOps();
+      do {
+        await flushPendingOps();
+      } while (pending.ops.length > 0);
+    };
+
+    const reportAppendFailure = (error: unknown): void => {
+      const entry = pending.ops.length === 1 ? "entry" : "entries";
+      const kept = pending.ops.length === 1 ? "It is" : "They are";
+      console.error(`Could not save ${pending.ops.length} ${entry} to the log. ${kept} kept and will be retried.`, error);
+      try {
+        app?.ports.toastPort?.send(`Could not save ${pending.ops.length === 1 ? "an" : pending.ops.length} ${entry}. ${kept} kept and will be retried.`);
+      } catch {
+        // The toast port is optional.
+      }
+    };
+
+    // A message posted through the controller resets the service worker's idle
+    // timer, unlike messages on the page's channel. It is sent while the tab is
+    // hidden too, so a tab in the background stays reachable for other devices.
+    // The worker extends its own lifetime on each message, because timers in a
+    // hidden tab are throttled and may fire only once a minute.
+    const keepServiceWorkerAlive = (): void => {
+      navigator.serviceWorker?.controller?.postMessage({ op: SW_KEEPALIVE_OP });
+    };
+
+    await loadPendingOps();
+    if (pending.ops.length > 0) needsLogRead = true;
+    setInterval(keepServiceWorkerAlive, SW_KEEPALIVE_MS);
+
+    // A page that stays open has no other way to notice that the browser gave it
+    // a different worker, which is what an update does, or stopped the old one.
+    // Its channel just goes quiet: the list stays as it was, the keep-alive keeps
+    // the new worker alive with no program in it, and nothing is served to other
+    // devices. The page would only find out on its next append or on returning
+    // to the foreground.
+    // The browser reports a change of controller. And every thirty seconds the
+    // page asks its worker for the log's length, which only works while this
+    // page's channel and the program are alive. Either one means reconnect.
+    let hadController = Boolean(navigator.serviceWorker.controller);
+    // True until the program has been opened for the first time. The startup
+    // handles a dead channel itself, by bounding its open and reconnecting.
+    // A worker replacement during the startup ends that wait at once.
+    let startupOpen = true;
+    let endStartupWait: (() => void) | undefined;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      // The first controller of a page is the one it just connected to.
+      if (!hadController) {
+        hadController = true;
+        return;
+      }
+      if (startupOpen) {
+        console.log("The service worker was replaced during startup; the startup will reconnect.");
+        endStartupWait?.();
+        return;
+      }
+      console.log("The service worker was replaced; reconnecting.");
+      void reconnect().then(() => refreshFromLog()).catch(reportAppendFailure);
+    });
+    // Nothing in here may throw: an uncaught error on this page is shown as a
+    // modal alert, which blocks everything until it is dismissed.
+    setInterval(() => {
+      if (!proxy || reconnecting) return;
+      void (async () => {
+        try {
+          // Whether the log holds a given hash. The address is a well-formed
+          // hash the log will not have as an entry, so the answer is a plain
+          // false after a round trip that only succeeds while the channel works.
+          const answer = storedProgramAddress ? proxy.log.has(storedProgramAddress) : proxy.log.toArray();
+          await withTimeout(answer, LIVENESS_TIMEOUT_MS, "No answer from the service worker");
+          lastHeardFromSw = Date.now();
+        } catch (error) {
+          console.warn("The service worker did not answer; reconnecting.", error);
+          await reconnect();
+          await refreshFromLog();
+        }
+      })().catch(reportAppendFailure);
+    }, LIVENESS_CHECK_MS);
+    // Coming back to the foreground is the one moment the page can count on
+    // after it has been hidden or frozen: reconnect if the channel went quiet,
+    // send anything still pending, then bring the list up to date.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible") return;
+      void (async () => {
+        if (Date.now() - lastHeardFromSw >= SW_SILENCE_MS) {
+          console.log("Nothing heard from the service worker for a while; reconnecting.");
+          await reconnect();
+        }
+        if (pending.ops.length > 0) await flushPendingOps();
+        await refreshFromLog();
+      })().catch(reportAppendFailure);
+    });
     
     async function startFromScratch() {
       updateLoadInfo("Starting from scratch...");
@@ -259,7 +643,56 @@ async function startElmApp() {
     try {
       if (storedProgramAddress) {
         console.log("RELOAD DEBUG: Opening stored address:", storedProgramAddress);
-        result = await peer.open(storedProgramAddress);
+        if (programAddressFromUrl) {
+          // A shared address has no local copy to fall back on, and the remote
+          // block fetch can wait indefinitely when nobody is serving the
+          // program. Bound the whole open here and report it as not found.
+          const stillLooking = setTimeout(() => {
+            updateLoadInfo("Still looking for the shared program. The other device has to be online.");
+          }, URL_SHARE_STILL_LOOKING_MS);
+          try {
+            result = await withTimeout(
+              peer.open(storedProgramAddress, { timeout: URL_SHARE_OPEN_TIMEOUT_MS }),
+              URL_SHARE_OPEN_TIMEOUT_MS,
+              `Timed out opening shared program ${storedProgramAddress}`,
+            );
+          } finally {
+            clearTimeout(stillLooking);
+          }
+        } else {
+          // Opening a locally held program usually takes a second or two, but it
+          // talks to the network and has taken half a minute. Say so after 10 s.
+          // The call never returns at all if the channel dies under it, which is
+          // what a worker replacement does, so it is bounded and, if it fails,
+          // tried again on a fresh connection.
+          for (let attempt = 1; ; attempt += 1) {
+            const stillStarting = setTimeout(() => {
+              updateLoadInfo("Starting the Peerbit host. This can take a moment on a slow connection.");
+            }, URL_SHARE_STILL_LOOKING_MS);
+            // Ends early if the worker is replaced under it.
+            const replaced = new Promise<never>((_, reject) => {
+              endStartupWait = () => reject(new Error("The service worker was replaced"));
+            });
+            try {
+              result = await withTimeout(
+                Promise.race([peer.open(storedProgramAddress), replaced]),
+                STORED_OPEN_TIMEOUT_MS,
+                `Timed out opening the stored program ${storedProgramAddress}`,
+              );
+              break;
+            } catch (error) {
+              if (attempt >= 3) throw error;
+              console.warn("Opening the stored program failed; reconnecting to try again.", error);
+              await reconnect();
+              // The reconnect has opened the program on the new connection.
+              result = proxy;
+              break;
+            } finally {
+              endStartupWait = undefined;
+              clearTimeout(stillStarting);
+            }
+          }
+        }
         console.log("RELOAD DEBUG: Opened stored address result:", result);
       } else if (programAddressFromUrl) {
         console.log("RELOAD DEBUG: Opening URL address:", storedProgramAddress);
@@ -295,6 +728,9 @@ async function startElmApp() {
       if (result?.address) {
         const programAddress = result.address.toString();
         await Preferences.set({ key: PROGRAM_ADDRESS_KEY, value: programAddress }).catch(() => {});
+        // Remember it for this page too, so a reconnect can reopen the program.
+        // A profile created with Start from Scratch never set it before.
+        storedProgramAddress = programAddress;
         console.log("RELOAD DEBUG: Program address is:", programAddress);
         // Surface the program address so it can be shared with another browser
         // via ?program=<address> (cross-browser sync).
@@ -303,18 +739,45 @@ async function startElmApp() {
         console.log("RELOAD DEBUG: Share URL for other browser:", shareUrl);
       }
       proxy = result?.proxy || result;
+      startupOpen = false;
+      lastHeardFromSw = Date.now();
+
+      // Ops saved for a different program stay in storage for that program.
+      const openedAddress = result?.address ? result.address.toString() : storedProgramAddress;
+      if (pending.address !== openedAddress) {
+        pending.address = openedAddress;
+        pending.ops = [];
+      }
+      try {
+        await flushPendingOps();
+      } catch (error) {
+        reportAppendFailure(error);
+      }
 
       // URL-share (cross-browser): the program address must actually deliver its
-      // data via peering. If nothing arrives within a bounded window, the address
-      // effectively does not exist — surface the explicit error instead of a
-      // silently blank task list (which would look like an implicit fresh program).
+      // data via peering. If nothing at all arrives, the address effectively does
+      // not exist: show the error instead of a silently blank list, which would
+      // look like an implicit fresh program. Once entries have started to arrive,
+      // keep waiting while their number keeps growing. Whatever has arrived when
+      // the wait ends is shown; later arrivals are picked up by the join listener.
       if (programAddressFromUrl && proxy) {
-        const deadline = Date.now() + URL_SHARE_DATA_WAIT_MS;
+        const startedAt = Date.now();
+        const latestAt = startedAt + URL_SHARE_DATA_MAX_WAIT_MS;
+        let waitUntil = startedAt + URL_SHARE_DATA_WAIT_MS;
         let entries = await proxy.log.toArray();
-        while (entries.length === 0 && Date.now() < deadline) {
+        while (Date.now() < Math.min(waitUntil, latestAt)) {
           await new Promise((resolve) => setTimeout(resolve, 1000));
-          entries = await proxy.log.toArray();
+          const next = await proxy.log.toArray();
+          if (next.length > entries.length) {
+            waitUntil = Date.now() + URL_SHARE_DATA_IDLE_MS;
+          }
+          entries = next;
           console.log("URL-SHARE: waiting for replicated data, entries:", entries.length);
+          updateLoadInfo(
+            entries.length === 0
+              ? "Found the shared program. Waiting for its entries."
+              : `Received ${entries.length} ${entries.length === 1 ? "entry" : "entries"} of the shared program so far. Still receiving.`,
+          );
         }
         if (entries.length === 0) {
           console.warn("URL-SHARE: no data within", URL_SHARE_DATA_WAIT_MS, "ms; program address does not exist from the receiver's perspective");
@@ -335,12 +798,13 @@ async function startElmApp() {
           else if (typeof value === "string") ops.push(value);
         }
         allOpsText = ops.join("❃");
+        lastSentOps = allOpsText;
         console.log("RELOAD: ALL OPS TEXT LENGTH:", allOpsText.length, "OPS COUNT:", ops.length, "PREVIEW:", allOpsText.slice(0, 100));
         updateLoadInfo("Peerbit host ready");
       }
 
       updateLoadInfo("Starting Elm app");
-      let app = Elm.Main.init({ flags: 
+      app = Elm.Main.init({ flags: 
           { storedRonMaybe : null // Phase 1: do not migrate old Preferences data; Peerbit is the source of truth
           , darkTheme: window.matchMedia('(prefers-color-scheme: dark)').matches
           , notifPermission : await LocalNotifications.checkPermissions()
@@ -350,19 +814,12 @@ async function startElmApp() {
       (window as any).app = app;
 
       if (app.ports.replicatorOut) {
-        const encoder = new TextEncoder();
-        app.ports.replicatorOut.subscribe(async function(data: string) {
-          console.log("REPLICATOR OUT RECEIVED:", data, "proxy:", proxy);
-          if (proxy) {
-            const ops = data.split("❃").filter((op: string) => op.length > 0);
-            const appendFn = (proxy as any).proxy?.append || (proxy as any).append || (proxy as any).log?.append;
-            console.log("APPEND TARGET IS:", appendFn);
-            if (appendFn) {
-              for (const op of ops) {
-                await appendFn(encoder.encode(op));
-              }
-            }
-          }
+        app.ports.replicatorOut.subscribe(function(data: string) {
+          console.log("REPLICATOR OUT RECEIVED:", data);
+          const ops = data.split("❃").filter((op: string) => op.length > 0);
+          // sendOps waits for each append to be acknowledged and reconnects
+          // when one is not. Ops it cannot place are kept and reported.
+          void sendOps(ops).catch(reportAppendFailure);
         });
       }
 
@@ -370,36 +827,15 @@ async function startElmApp() {
         if (allOpsText && app.ports.replicatorIn) {
           const opsToSend = allOpsText;
           setTimeout(() => {
-            console.log("SENDING INITIAL STORED OPS TO ELM:", opsToSend.slice(0, 50));
-            if (app.ports.replicatorIn) {
+            // Skip it if a refresh has already sent something newer in the meantime.
+            if (app.ports.replicatorIn && lastSentOps === opsToSend) {
+              console.log("SENDING INITIAL STORED OPS TO ELM:", opsToSend.slice(0, 50));
               app.ports.replicatorIn.send(opsToSend);
             }
           }, 100);
         }
         // Live cross-tab & replication sync
-        const onSyncChange = async (evt?: any) => {
-          console.log("ON SYNC CHANGE FIRED! Detail:", !!evt?.detail);
-          const decoder = new TextDecoder();
-          let opText: string | undefined;
-          if (evt?.detail instanceof Uint8Array) {
-            opText = decoder.decode(evt.detail);
-          } else {
-            const entries = await proxy.log.toArray();
-            const ops: string[] = [];
-            for (const entry of entries) {
-              const value = await Promise.resolve(entry.getPayloadValue());
-              if (value instanceof Uint8Array) ops.push(decoder.decode(value));
-              else if (typeof value === "string") ops.push(value);
-            }
-            opText = ops.join("❃");
-          }
-          console.log("ON SYNC CHANGE SENDING TO ELM:", opText?.slice(0, 50));
-          if (opText && app.ports.replicatorIn) {
-            app.ports.replicatorIn.send(opText);
-          }
-        };
-        proxy.events.addEventListener("change", onSyncChange);
-        proxy.events.addEventListener("replication:change", onSyncChange);
+        attachSyncListener();
       }
 
       elmStarted(app);
