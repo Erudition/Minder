@@ -74,15 +74,42 @@ const getRuntime = () => (runtimePromise ??= (async () => {
 // waitUntil lifetime at five minutes.
 const SW_LIFETIME_MS = 4 * 60 * 1000
 
+// A pending lifetime extension keeps this worker's successor from activating,
+// even one that called skipWaiting(). So only one extension is pending at a
+// time: each keep-alive releases the previous one. And when a page sees a new
+// worker waiting, it tells this worker to let go.
+let releaseLifetime: (() => void) | undefined
+let handingOver = false
+
 self.addEventListener('message', (event: any) => {
+	// A page that finds this worker waiting asks it to take over, in case the
+	// skipWaiting() at the top did not take.
+	if (event.data === 'SKIP_WAITING') {
+		self.skipWaiting()
+		return
+	}
 	// The keep-alive and the diagnostic request are housekeeping; keep them out of the log.
 	if (event.data?.op !== '__minder_keepalive' && event.data?.op !== '__minder_debug') console.log("SW Message Received:", event.data);
 	// Stay alive for a while after each keep-alive. A page in a background tab
 	// has its timers throttled and may send only once a minute, which is longer
 	// than the idle timeout, so the message alone is not enough to keep this
 	// worker running between two of them.
+	if (event.data?.op === '__minder_handover') {
+		console.log("SW: a new worker is waiting; letting go")
+		handingOver = true
+		releaseLifetime?.()
+		releaseLifetime = undefined
+		return
+	}
 	if (event.data?.op === '__minder_keepalive' && typeof event.waitUntil === 'function') {
-		event.waitUntil(new Promise<void>((resolve) => setTimeout(resolve, SW_LIFETIME_MS)))
+		if (handingOver) return
+		releaseLifetime?.()
+		event.waitUntil(
+			new Promise<void>((resolve) => {
+				releaseLifetime = resolve
+				setTimeout(resolve, SW_LIFETIME_MS)
+			}),
+		)
 	}
 	// Diagnostic: report this worker's peer, its open connections, and what each
 	// open program sees as replicators. The answer goes out through the console
