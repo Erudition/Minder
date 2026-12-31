@@ -272,11 +272,37 @@ One local commit, not pushed. Changes `www/index.ts` and `www/sw.ts`:
 | Own append | List refreshed from the log. |
 | Entry replicated in from the other peer | Shown on the receiver's page when it arrived. |
 | One keep-alive let through, the rest blocked from the page | Worker acknowledged appends at 60 s, 150 s and about 280 s with no reconnect. Once the extension lapsed, the next append reconnected: two attempts failed, the third stored it. Nothing lost. |
-| A real background tab | Not tested. Every page opened as its own window, so no tab could be made hidden. |
-| Firefox | Not tested on the prototype. |
+| A real background tab, and Firefox | First attempt could not hide a tab. Done properly on 2026-12-30, see "Background tabs" below: both browsers pass. |
 
 The prototype makes the page show what reaches the log. It cannot make entries arrive sooner.
 
 ### Tooling in this part
 
 The Chrome DevTools MCP connection dropped once with "wrote more than 16 MiB to stdout without a message boundary", caused by listing the whole console of a long-lived page. It came back, but its app tab was closed. The Firefox MCP server later exited with code 1 during a run and did not return.
+
+## Background tabs
+
+Run on 2026-12-30 on the prototype `e7dbe1fe`, to check the list freshness requirement in `AGENTS.md`. Each browser had one app tab that was put in the background for several minutes, then brought back.
+
+| Check | Chromium 141 | Firefox 149 |
+|---|---|---|
+| Tab really in the background | `visibilityState` `hidden` for 12 min | `hidden` for 6 min |
+| Keep-alive while hidden | Every 20 s for the first minute, then about once a minute | Every 20 s throughout |
+| Worker alive at the end | Yes. Two appends made from the hidden tab, at 4.5 min and at 12 min, were acknowledged in the same second with no reconnect. | Yes. No restart or reconnect was logged while hidden. |
+| List on return to the foreground | Showed both entries typed while hidden. No reconnect needed. | Handler logged "Nothing heard from the service worker for a while; reconnecting.", then "Reconnected" and a refresh. The worker had been alive; only the channel was replaced. |
+| Append right after returning | Not repeated | Acknowledged in the same second, nothing left pending |
+
+So a tab in the background keeps its worker and can still write, in both browsers. The lifetime extension in the worker is what makes this work in Chromium: Chrome stretches the 20 s keep-alive to about one wake-up a minute, longer than the idle timeout, and the worker survives on each keep-alive for four minutes.
+
+Elm paints on animation frames, which do not run in a hidden tab. The page's DOM stays as it was until the tab is visible again. The model and the log are up to date the whole time.
+
+**Delivery between devices is not fixed by any of this, and does not depend on the tab being in the background.** While Firefox's tab was hidden, Chromium added an entry. It had not reached Firefox's log six minutes later. As a control, with both tabs in the foreground, Chromium added another entry. It had not reached Firefox after two minutes of polling, and the first one was still missing after nine. Firefox to Chromium took about a minute. This is the same one-directional slowness recorded above for two visible peers.
+
+Also seen in this run, with a fresh Firefox profile and intact storage: a newcomer at the share URL was "Peerbit host ready" and showed 15 entries inside its 20 s window, then the whole history of 27 within a few minutes.
+
+### What the instrumentation taught
+
+- **The DevTools MCP keeps pages active.** chrome-devtools-mcp 1.17.0 calls `emulateFocusedPage(true)` on every page it operates on ("Background pages need emulated focus for multi-agent workflows"). Such a page reports `visible` whichever tab is in front, and Chrome does not throttle it. None of the Chromium tests before this one could observe a background tab. To test one, create the tab through the debugging port (`Target.createTarget` with `newWindow: false`), switch tabs with `Target.activateTarget`, and read and type through `Runtime.evaluate` and `Input.*`. Do not call MCP page tools on that tab. Every page the MCP opens itself gets its own window.
+- **Never open the app's IndexedDB databases by name on a profile where the app has not created them.** A status probe did `indexedDB.open("level-js-minder-peerbit-cache")` on a fresh Firefox profile. That created an empty database. The app's store then found version 1 already present, never ran its upgrade, and every write failed with `NotFoundError: IDBDatabase.transaction: 'minder-peerbit-cache' is not a known object store name`. The worker held no entries and rejected appends. Use `indexedDB.databases()` and check `objectStoreNames` first.
+- **That failure exercised the rejection path for the first time.** The worker answered an append with the `0xff, 0x04` rejection, and the page reported "Could not save 1 entry to the log. It is kept and will be retried." and kept the op in `minder-pending-ops`.
+- **The lifetime extension outlives the page.** After the last keep-alive the worker stays for up to four minutes with no client attached. It kept the corrupted databases open and blocked their deletion until the browser was closed.
