@@ -23,7 +23,14 @@ export default defineConfig({
           buildPlugins: {
             vite: [{
               name: 'sw-vite-extra-assets',
-              config: () => ({ publicDir: 'vite-extra-assets', build: { copyPublicDir: false } })
+              // Browsers forbid dynamic import() inside a service worker, and
+              // the Peerbit packages use it to load their indexer and optional
+              // wasm modules. Inlining turns the resolvable ones into static
+              // code in sw.js; the optional ones sit in try/catch and fall back.
+              config: () => ({
+                publicDir: 'vite-extra-assets',
+                build: { copyPublicDir: false, rollupOptions: { output: { inlineDynamicImports: true } } }
+              })
             }]
           }
         },

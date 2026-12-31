@@ -39,6 +39,7 @@ self.addEventListener('error', (e: Event) => console.error('SW Global Error:', e
 self.addEventListener('unhandledrejection', (e: PromiseRejectionEvent) => console.error('SW Unhandled Rejection:', e.reason));
 
 import { CanonicalHost, PeerbitCanonicalRuntime } from '@peerbit/canonical-host'
+import { create as createSimpleIndexer } from '@peerbit/indexer-simple'
 import { describeOpenPrograms, minderLogModule } from './minder-log-host-module.js'
 import { IndexedDBStore } from './minder-idb-store.js'
 
@@ -63,7 +64,15 @@ let hostPromise: Promise<any> | undefined
 // page has connected.
 const getRuntime = () => (runtimePromise ??= (async () => {
 	console.log("SW: Creating PeerbitCanonicalRuntime...");
-	return new PeerbitCanonicalRuntime({ peerOptions: { bootstrapRecovery: true, storage: peerStorageOptions } })
+	// The default indexer is backed by sqlite compiled to wasm. It cannot start
+	// in a service worker: from @peerbit/indexer-sqlite3 3.0.26 on it loads its
+	// glue with a dynamic import(), which browsers forbid here, and before that
+	// it failed to install its OPFS layer and fell back to memory anyway. The
+	// plain in-memory index gives the same result without the wasm. The host
+	// module rebuilds the index from IndexedDB after a restart.
+	return new PeerbitCanonicalRuntime({
+		peerOptions: { bootstrapRecovery: true, storage: peerStorageOptions, indexer: () => createSimpleIndexer() },
+	})
 })().catch(async (e) => {
 	console.error("SW: runtime creation failed:", e);
 	runtimePromise = undefined;
