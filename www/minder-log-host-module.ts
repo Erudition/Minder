@@ -15,7 +15,7 @@ import { IndexedDBStore } from "./minder-idb-store.js";
 // reuse one program instance and only close it once the last channel drops.
 // `detach` holds the removal functions for the listeners on the program's
 // log. They are attached once per program instance and run on release.
-const openPrograms: Map<string, { program: MinderLog; refs: number; channels: Set<CanonicalChannel>; detach: Array<() => void>; evCount: number }> = new Map();
+const openPrograms: Map<string, { program: MinderLog; refs: number; channels: Set<CanonicalChannel>; detach: Array<() => void> }> = new Map();
 
 // Head-hash persistence. The service worker cannot install OPFS sqlite3_vfs
 // (no COOP/COEP headers → no SharedArrayBuffer/Atomics), so @peerbit's
@@ -27,9 +27,21 @@ const openPrograms: Map<string, { program: MinderLog; refs: number; channels: Se
 // So the log is recoverable as long as we remember the head hashes. We keep
 // them in a tiny IDB store keyed by program address and rebuild the index via
 // `log.load({ reset: true, heads })` when an acquire finds zero heads.
+//
+// The head is saved at three points. Right after each append this worker handles
+// itself, which is the only dependable one: this version of @peerbit/shared-log
+// has no append or join event, and its replication events do not fire for a local
+// append once another device is connected. Entries arriving from other devices
+// change the head too, so replication events schedule a delayed save, and a
+// timed save catches whatever no event reported.
 const headsStore = new IndexedDBStore("minder-peerbit-heads");
+const HEADS_SAVE_DELAY_MS = 2_000;
+const HEADS_SWEEP_MS = 30_000;
 
-const persistHeadHashes = async (_peer: any, addressKey: string, shared: any): Promise<void> => {
+const lastSavedHeads = new Map<string, string>();
+const pendingHeadSaves = new Map<string, ReturnType<typeof setTimeout>>();
+
+const persistHeadHashes = async (addressKey: string, shared: any): Promise<void> => {
 	try {
 		const lower = shared?.log;
 		if (!lower) return;
@@ -38,12 +50,27 @@ const persistHeadHashes = async (_peer: any, addressKey: string, shared: any): P
 		// An empty index after a cold start is the state we recover from. Writing
 		// `[]` here would erase the only pointer to the persisted entries.
 		if (hashes.length === 0) return;
+		const encoded = JSON.stringify(hashes);
+		if (lastSavedHeads.get(addressKey) === encoded) return;
 		await headsStore.open();
-		await headsStore.put(addressKey, new TextEncoder().encode(JSON.stringify(hashes)));
+		await headsStore.put(addressKey, new TextEncoder().encode(encoded));
+		lastSavedHeads.set(addressKey, encoded);
 		console.log(`PERSISTED HEADS for ${addressKey}: ${hashes.length} heads`);
 	} catch (e) {
 		console.error("persistHeadHashes failed", e);
 	}
+};
+
+// Coalesce a burst of replication events into one save a little later.
+const persistHeadHashesSoon = (addressKey: string, shared: any): void => {
+	if (pendingHeadSaves.has(addressKey)) return;
+	pendingHeadSaves.set(
+		addressKey,
+		setTimeout(() => {
+			pendingHeadSaves.delete(addressKey);
+			void persistHeadHashes(addressKey, shared);
+		}, HEADS_SAVE_DELAY_MS),
+	);
 };
 
 const recoverHeadHashes = async (_peer: any, addressKey: string, shared: any): Promise<number> => {
@@ -152,125 +179,56 @@ const acquireProgram = async (
 	}
 	const storedKey = program.address.toString();
 	let entry = openPrograms.get(storedKey);
-	// Listeners go on the program's log once per program instance, not per
+	// Listeners and timers go on the program once per program instance, not per
 	// acquire. A worker that stays alive sees a new acquire on every page load
-	// and reconnect, and listeners added each time would pile up.
+	// and reconnect, and ones added each time would pile up.
 	const newInstance = !entry;
 	if (!entry) {
-		entry = { program, refs: 0, channels: new Set(), detach: [], evCount: 0 };
+		entry = { program, refs: 0, channels: new Set(), detach: [] };
 		openPrograms.set(storedKey, entry);
 	}
 	entry.refs += 1;
 	entry.channels.add(port);
 	console.log(`ACQUIRED CANONICAL PROGRAM ${storedKey}. CHANNELS COUNT NOW: ${entry.channels.size}`);
 
-	// A service worker restart wipes the (memory-backed, no-OPFS) entry index
-	// while the entries stay in IDB. Rebuild the index from the persisted head
-	// hashes when it is empty. The persist call that follows is a no-op while
-	// the index is still empty, so a failed recovery keeps the saved hashes.
-	{
-		const shared = (program as any).log as { log?: any; events?: EventTarget } | undefined;
-		const lower = shared?.log;
-		const evts = shared?.events;
-		if (lower && evts) {
-			await recoverHeadHashes(peer, storedKey, shared as any);
-			await persistHeadHashes(peer, storedKey, shared as any);
-			if (newInstance) {
-				// Keep heads fresh on log changes so the next restart can recover.
-				const persist = () => { void persistHeadHashes(peer, storedKey, shared as any); };
-				for (const evName of ["replication:change", "replicator:join"]) {
-					evts.addEventListener?.(evName, persist);
-					entry.detach.push(() => evts.removeEventListener?.(evName, persist));
-				}
-			}
-		}
-	}
-
-	// DIAGNOSTIC: measure the raw log's index/head state after acquire so we can
-	// tell whether the receiving node ever adopts replicated entries.
-	// heads>0 && toArray==0  => join/index path broken (canAppend/signatures)
-	// heads==0               => head exchange never completes (replication)
-	// post-load toArray>0    => forced load() recovers the index => the fix.
 	{
 		const shared = (program as any).log as
 			| {
 					events?: EventTarget;
 					getReplicators?(): Promise<Set<string>>;
-					log?: {
-						getHeads(gid?: any): { all(): Promise<any[]> };
-						toArray(): Promise<any[]>;
-						load(opts: any): Promise<void>;
-					};
+					log?: { getHeads(gid?: any): { all(): Promise<any[]> }; toArray(): Promise<any[]> };
 			  }
 			| undefined;
 		const lower = shared?.log;
 		const evts = shared?.events;
-
-		// Log every replication/replicator event with the peer key it concerns,
-		// so we can tell WHOSE key churns (replication:change) and whether the
-		// data-holder is ever registered (replicator:join) or dropped (leave).
-		const pkShort = (pk: any) => {
-			if (pk == null) return "null";
-			const s = typeof pk === "string" ? pk : pk.toString ? pk.toString() : String(pk);
-			return s.length > 20 ? `${s.slice(0, 20)}...` : s;
-		};
-		// Attached once per program instance and taken off again on release, like
-		// the persistence listeners above. The counter lives on the instance.
-		if (newInstance) {
-			for (const evName of ["replication:change", "replicator:join", "replicator:leave", "replicator:mature"]) {
-				const handler = (ev: any) => {
-					entry.evCount += 1;
-					console.log(`DIAG[ev] ${evName} #${entry.evCount} pk=${pkShort(ev?.detail?.publicKey)}`);
-				};
-				evts?.addEventListener?.(evName, handler);
-				entry.detach.push(() => evts?.removeEventListener?.(evName, handler));
+		if (lower) {
+			// A service worker restart wipes the (memory-backed, no-OPFS) entry index
+			// while the entries stay in IDB. Rebuild the index from the persisted
+			// head hashes when it is empty. The save that follows is a no-op while
+			// the index is still empty, so a failed recovery keeps the saved hashes.
+			await recoverHeadHashes(peer, storedKey, shared as any);
+			await persistHeadHashes(storedKey, shared);
+			if (newInstance && evts) {
+				// Entries from other devices: save a little after a burst of events,
+				// and on a timer in case no event comes.
+				const persistSoon = () => persistHeadHashesSoon(storedKey, shared);
+				for (const evName of ["replication:change", "replicator:join"]) {
+					evts.addEventListener?.(evName, persistSoon);
+					entry.detach.push(() => evts.removeEventListener?.(evName, persistSoon));
+				}
+				const sweep = setInterval(() => void persistHeadHashes(storedKey, shared), HEADS_SWEEP_MS);
+				entry.detach.push(() => clearInterval(sweep));
 			}
-		}
-
-		const diag = async (tag: string) => {
-			if (!lower) {
-				console.log(`DIAG[${tag}] no lower log`);
-				return;
-			}
+			// One status line per acquire.
 			try {
 				const heads = await lower.getHeads(true).all();
 				const arr = await lower.toArray();
-				let reps = "n/a";
-				try {
-					const repSet = await shared?.getReplicators?.();
-					reps = repSet ? `${repSet.size}` : "n/a";
-				} catch {}
-				console.log(`DIAG[${tag}] heads=${heads.length} toArray=${arr.length} replicators=${reps} evCount=${entry.evCount}`);
+				const repSet = await shared?.getReplicators?.().catch(() => undefined);
+				console.log(`PROGRAM STATE heads=${heads.length} toArray=${arr.length} replicators=${repSet ? repSet.size : "n/a"}`);
 			} catch (e) {
-				console.error(`DIAG[${tag}] error`, e);
+				console.error("PROGRAM STATE error", e);
 			}
-		};
-		void diag("acquire");
-		setTimeout(() => void diag("8s"), 8000);
-		setTimeout(async () => {
-			if (!lower) return;
-			try {
-				const heads = await lower.getHeads(true).all();
-				console.log(`DIAG[12s] heads=${heads.length}`);
-				// Dump the full replicator hash set once, to see if the data-holder is known.
-				try {
-					const repSet = await shared?.getReplicators?.();
-					if (repSet) {
-						const arr = [...repSet];
-						console.log(`DIAG[12s] replicators=${arr.length} ${arr.slice(0, 8).join(",")}`);
-					}
-				} catch (e) {
-					console.error("DIAG getReplicators error", e);
-				}
-				if (heads.length > 0) {
-					await lower.load({ reset: true, heads });
-					const arr = await lower.toArray();
-					console.log(`DIAG[post-load] toArray=${arr.length}`);
-				}
-			} catch (e) {
-				console.error("DIAG post-load error", e);
-			}
-		}, 12000);
+		}
 	}
 
 	return {
@@ -317,7 +275,10 @@ export const minderLogModule: CanonicalModule = {
 					if (data.length >= 2 && data[0] === 0xff && data[1] === 0x01) {
 						console.log("SW RECEIVED 0xff 0x01 APPEND OP FROM CLIENT!");
 						const opBytes = data.subarray(2);
-						acquired.program.log.append(opBytes).then(() => {
+						acquired.program.log.append(opBytes).then(async () => {
+							// The head just moved. Save it before anything else: no event
+							// can be relied on to report a local append.
+							await persistHeadHashes(acquired.key, (acquired.program as any).log);
 							const broadcastMsg = new Uint8Array(2 + opBytes.length);
 							broadcastMsg[0] = 0xff;
 							broadcastMsg[1] = 0x02;
