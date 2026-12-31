@@ -35,8 +35,11 @@ Notes:
 - A program address that comes from a `?program=` URL parameter or from stored preferences implies existing data. If that data cannot be found through peering, show an explicit "not found" error. Never create a program implicitly and never show an empty list in its place.
 - The only time a program may be created from scratch is an explicit "Start from Scratch" action.
 - An entry the user has added must survive a service worker cold start (a browser restart, or the browser stopping an idle SW) and must never be dropped without an error.
+- Every device holds the whole log: the program is opened with a fixed replication range from 0 to the domain's maximum. Do not open it with `replicate: true`, which gives each device only a share, or with `factor: "all"`, which fails in the current packages.
 
 ## List Freshness
 
 - The task list must show entries replicated from other devices without the tab being in the foreground, and without a reload.
 - If the platform makes that impossible (a hidden or frozen tab), returning to the foreground must trigger a check of the log and an update of the list.
+- The worker tells its pages when a program's log changes: a one-second watch on the entry count, and a `0xff 0x05` notice on which the page re-reads the log. Do not rely on the proxy's replication events for this. They do not reliably follow an entry from another device, and the shared log has no join or append event.
+- When testing a cold start, make sure the worker was really stopped. Unregistering it and reloading the page no longer does that. The procedure is in `docs/peerbit-learnings.md`.

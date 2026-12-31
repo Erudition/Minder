@@ -26,11 +26,15 @@ Without those headers the index starts empty and `toArray()` returns 0 until som
 
 The stores are `level-js-minder-peerbit-blocks`, `-cache`, `-keychain` and `-heads`. `browser-level` opens a database at version 1 and creates its object store only when it has to upgrade. If a probe calls `indexedDB.open()` on that name first, on a profile where the app has not created it, an empty version-1 database comes into being. The app then finds nothing to upgrade and every write fails with `NotFoundError: IDBDatabase.transaction: 'minder-peerbit-cache' is not a known object store name`. The worker holds no entries and rejects appends. A diagnostic probe did this to a fresh Firefox profile on 2026-12-30. List with `indexedDB.databases()` and check `objectStoreNames` before any transaction.
 
-### Head hashes are saved on local appends
+### Head hashes are saved after every append, and by a watch
 
-`persistHeadHashes` runs on `replication:change` and `replicator:join`, and a local append fires `replication:change`. The write lands a few seconds after the append. At 1.5 s the heads store still held the old value. By 8 s it held the new hash.
+Until 2026-12-30 `persistHeadHashes` ran only on `replication:change` and `replicator:join`. That is not enough. With another device already connected, neither event fires after a local append, so the saved head stayed where it was and the next cold start left out every entry added since. Reproduced: an entry appended with a peer connected was gone after a restart.
 
-The saved list sometimes holds an ancestor next to the current head. Loading both still gives the right index.
+The worker now saves the head right after each append it handles, before it acknowledges the append. A one-second watch on each open program's entry count saves it again when the log grows for any other reason, such as an entry arriving from another device. A save is a no-op when the head has not changed, and an empty list is never written.
+
+The write lands within a second of the append. The watch replaces the earlier delayed save on events and the thirty-second sweep.
+
+The library also restores heads by itself on some starts: a freshly started worker opened the program with its heads already in place and the recovery did not run. Both roads work. Ours is the one that can be relied on.
 
 ## Service worker lifetime
 
@@ -51,6 +55,26 @@ When testing, keep holder and receiver actions in one script. The delay between 
 On `exp/worker-alive-when-hidden` the keep-alive is also sent from background tabs, and the worker calls `waitUntil` for four minutes on each keep-alive, since timers in a hidden tab are throttled. With one keep-alive delivered and the rest blocked from the page, the worker was still acknowledging appends at about 280 s.
 
 Measured on real background tabs on 2026-12-30: Chrome stretched the 20 s keep-alive to about one wake-up a minute after the first minute hidden, while Firefox kept it at 20 s for six minutes. The worker stayed alive for 12 minutes hidden in Chromium and 6 in Firefox, and acknowledged appends typed in the hidden tab. After the last keep-alive the worker stays for up to four minutes even with no page attached.
+
+### What counts as a cold start now
+
+Unregistering the service worker and reloading the page used to be enough to get a fresh worker. It no longer is. Each keep-alive holds a pending `waitUntil`, so the worker stays alive across an unregister and a reload, and the "cold start" quietly runs on the old worker with its index intact. The sign of that is a full list with no `RECOVERED HEADS` line and no `Creating PeerbitCanonicalRuntime` line.
+
+A real cold start on Chromium: stop the worker through the debugging protocol and wait until it is gone before reloading.
+
+- The `ServiceWorker` domain is not available on the browser-level connection here; send `ServiceWorker.enable` and `ServiceWorker.stopWorker({ versionId })` on a page session. Call `ServiceWorker.disable` before `enable`, or the domain does not re-announce its versions. Find the version by its `targetId`, which matches the `service_worker` target of the page's browser context in `Target.getTargets`.
+- Wait until that target has disappeared before the reload. A reload that lands while the worker is still stopping attaches the page to the dying worker, or to none; one such start took 78 s and another 115 s.
+- Confirm the restart in the worker's lines: `SW: Creating PeerbitCanonicalRuntime...`, then `ACQUIRED ... CHANNELS COUNT NOW: 1`.
+- The stop itself is intermittent. Retry until the target is gone.
+- In Firefox there is no such access. Close every page of the origin and let the worker's lifetime run out: up to four minutes after the last keep-alive.
+
+With a true restart the recovery ran each time on the un-upgraded packages and brought back one entry more than before the restart. A cold start takes 1 s to 4 s when the program opens quickly, and has taken up to 33 s when the open is slow (see "Opening a stored program can be slow").
+
+### Opening a stored program can be slow
+
+Opening a program the device already holds usually takes 0.1 s. During the 2026-12-30 session it sometimes took 7 s to 26 s, on both the un-upgraded and the upgraded packages, with the time spent inside `peer.open` before anything of ours runs. The wait is in the shared log's own startup, which talks to the network. It got more frequent as the session went on and dozens of test peers had been created from one address, so the relays are the likely cause. The list came back in every case. The page now says the Peerbit host is starting after 10 s.
+
+On the upgraded packages, eight true cold starts in a row took 3.5 s each.
 
 ### Frames for a closed channel are dropped without a log
 
@@ -78,6 +102,12 @@ After the open resolves, the page waits 20 s for a first entry. A program that e
 
 The index starts empty after a cold start, so a receiver that joins gets only what was appended after the restart. `fix/peerbit-cold-start-recovery` restores the index first. Whether a receiver then receives the recovered entries was not tested.
 
+### A holder whose worker has run for a while may be unreachable
+
+On 2026-12-30 six newcomers in a row could not open a share URL while a holder was online: for the whole 60 s neither peer ever saw the other. The same newcomer succeeded against the same holder, same program and same relays, right after the holder's worker was restarted: program block at 22 s, connected at 29 s, 52 entries at 36 s. It did not depend on the program (a fresh program on the same holder failed the same way) or on how long the holder had been up (30 s made no difference). What differed was the age of the worker: about half an hour against a few seconds.
+
+A browser peer can only be reached through a relay reservation. `peer.getMultiaddrs()` lists its own addresses, and a reservation shows as a `p2p-circuit` address. The restarted worker reported four. The old worker's addresses were not read, so lost reservations are the suspected cause, not a proven one. Dozens of test peers were created from one address during that session, which is the kind of thing a relay limits. The page's debug request reports `addrs`, `circuit` and `connections` so this can be checked: a page posts `{ op: "__minder_debug" }` to its worker and reads the `DEBUG peer=...` line in the console mirror.
+
 ### The page appends through a custom channel message
 
 The adapter sends each append as `[0xff, 0x01, ...payload]` (`www/minder-log-client-adapter.ts`). The SW appends it and broadcasts `[0xff, 0x02, ...payload]` to every open channel (`www/minder-log-host-module.ts`). On `master` nothing acknowledges an append back to its sender, which is why a dropped one cannot be detected.
@@ -92,13 +122,45 @@ The program id is `sha256("minder:" + passphrase)` (`www/index.ts:93-96`, used a
 
 Peers find each other through relay nodes listed at `https://bootstrap.peerbit.org/bootstrap-5.env`, with a copy on GitHub as fallback. If both sources fail the peer does not start. On 2026-12-24 the list named two nodes on `peerchecker.com`, port 4003.
 
-A fresh receiver stays on "Opening MinderLog" until it has the program block from a peer, then entries arrive. With a holder that had just loaded, that took 5 s to 22 s and delivered everything the holder held in memory.
+A fresh receiver stays on "Opening MinderLog" until it has the program block from a peer, then entries arrive. Fetching the program block through the public relays has taken 5 s, 12 s, 22 s, about 31 s and once more than 30 s with the holder online. A real share was therefore reported as not found at 30 s, and the bound is now 60 s with a "still looking" message from 10 s.
 
-With a longer history it did not finish. A newcomer with two live holders received 8 of 23 entries and stayed there for 4 minutes. Two long-lived peers that both held data joined and left each other within seconds, exchanged entry blocks, and did not update their lists until reloaded. After a reload each had the merged log. Details are in `verification-report.md`.
+**Every device must hold the whole log.** The program used to be opened with `replicate: true`, which makes a peer an adaptive replicator that takes only the share of the log the rebalancer hands it. A newcomer then received part of the history: 8 of 23 entries, and 3 blocks in 76 s on a 25-entry program. Each device now opens the program with a fixed range from 0 to the domain's maximum (`offset: 0, normalized: false, factor: MAX_U64`). Do not use `factor: "all"` for this: in `@peerbit/shared-log` 13.2.15 and 16.0.50 the range code denormalizes the factor before it tests for `"all"`, which gives `NaN`, and the 64-bit conversion throws. With the whole-log range a newcomer received all 52 entries of a program within 7 s of connecting to the holder.
 
-Between two open devices, even on a brand-new program, an entry added on one reached the other's page 45 s to 50 s later in one direction and several minutes later in the other. Catching up when a page opens is faster than staying up to date afterwards.
+**An entry reaches another open device in a second or two.** Measured on fresh pairs and triples of devices, in both directions, and after a 90 s pause: 0.5 s to 3.5 s from the append to the entry appearing on the other page, and the receiving worker's log grew about a second after the append. Earlier measurements of 45 s to several minutes were wrong about the cause: they read the page, not the worker. The worker had the entry and the page was never told. See "Live updates" below.
 
-The library's event stream from worker to page does deliver on a page that has just loaded. On `37633555` the page re-read the whole log on every event, 13.6 KB each time, and pushed the full ops text to Elm whether or not anything had changed.
+The library's event stream from worker to page does deliver on a page that has just loaded, but the events it forwards, `replicator:*` and `replication:change`, do not reliably follow an entry that arrived from another device. This version of the shared log has no `join` or `append` event at all.
+
+## Live updates
+
+### The page is told by a one-second watch in the worker
+
+The worker watches the entry count of each open program once a second. When it moves, it saves the head and sends a `0xff 0x05` notice to every page channel attached to that program; the page's adapter turns it into a `change` event and re-reads the log. The count is a property read, so the watch costs nothing between changes.
+
+This is what makes the list update live. Before it, the page depended on events the proxy forwards, and those do not reliably follow an entry from another device: one device's worker held all three entries while its page showed two.
+
+- An entry appended on one open device appears on another open device in 0.5 s to 3.5 s, in both directions, between two Chromium devices, between three, after a pause, and between Chromium and Firefox.
+- Two tabs of one profile share one worker. An append in one shows in the other through the `0xff 0x02` broadcast, in about 2.7 s, most of which is the append itself.
+- Elm paints on animation frames, which do not run in a hidden tab. The model is up to date and the list appears when the tab is visible again. Returning to the foreground also reconnects a quiet channel and re-reads the log.
+- The page pushes the log to Elm only when it differs from what it last sent.
+
+### A page that has gone away must release its program
+
+A page that reloads or closes cannot tell the worker; its port just stops. Nothing closed the channel, so the program's reference count only grew: ten on a worker that had been up for half a day. A program with no page using it never closed, and every append was broadcast to every dead channel.
+
+The host had the mechanism all along. `new CanonicalHost(runtime, { idleTimeoutMs })` closes a control connection idle for that long, which runs the channels' close handlers, and those release the program. The worker sets it to two minutes: a browser may wake a hidden tab's timers only once a minute, so a shorter time could reap a live page in the background. The page keeps its connection active with the client's own ping, `client.startKeepAlive({ intervalMs: 20_000, closeOnFail: false })`, which the app had never started. The app's worker keep-alive does not travel over that port and does not count.
+
+Measured: three reloads took the reference count from 1 to 4; two minutes later it was back to 1 with three releases logged, and the live page's next append went through.
+
+## Upgrading the Peerbit packages
+
+`upgrade/peerbit` (931cd126) moves from `peerbit` 5.3.12 to 5.4.16, `@peerbit/shared-log` 13.2.15 to 16.0.50, `@peerbit/log` 6.2.10 to 6.2.47, `@peerbit/program` 6.0.40 to 6.0.73 and the canonical packages to `canonical-client` 1.1.76, `canonical-host` 1.0.96, `shared-log-proxy` 2.0.135. No application source changed for three majors of the shared log. The same three workarounds still apply, because the new version behaves the same way: there is still no `join` event, `factor: "all"` still turns into `NaN`, and `replicate: true` still means an adaptive role. The host's `idleTimeoutMs` and the client's `startKeepAlive` exist in both versions.
+
+Two changes were needed for the worker to start at all.
+
+- **Dynamic `import()` in a service worker.** From 5.4.16, `peerbit` creates its indexer with `await import("@peerbit/indexer-sqlite3")`, and browsers forbid dynamic import in a service worker: the page ended on "connectServiceWorker failed: import() is disallowed on ServiceWorkerGlobalScope" and ran without Peerbit. The worker build now sets `inlineDynamicImports` in `vite.config.ts`, inside the PWA plugin's `buildPlugins` hook so that only `sw.js` is affected and the page build keeps its code splitting. The computed imports for optional wasm modules remain, each in a fallback path.
+- **The default indexer cannot start in a worker.** `@peerbit/indexer-sqlite3` 3.0.26 loads its Emscripten glue with a computed dynamic import outside any try/catch. Before that version it failed to install its OPFS layer here and fell back to memory anyway, so nothing is lost by using the plain in-memory index: the worker passes `indexer: () => createSimpleIndexer()` from `@peerbit/indexer-simple`, and the host module rebuilds the index from IndexedDB after a restart.
+
+A true cold start of a 70-entry program took 3.5 s on the upgraded packages, against 1 s to 33 s on the old ones during the same session. After `pnpm install` run `pnpm run copy-peerbit-assets` and rebuild, so the wasm and worker assets match the new code.
 
 ## Capacitor on the web
 
@@ -118,11 +180,12 @@ The library's event stream from worker to page does deliver on a page that has j
 - Build and serve: `pnpm run build`, then `python3 -m http.server 8899 --bind 127.0.0.1 --directory dist`. Only the static build was tested.
 - Launch Chromium as a background process: `chromium --remote-debugging-port=9222 --user-data-dir=<new directory> about:blank`. A headed window starts on this Wayland session without `--no-sandbox`. It prints Vulkan and EGL errors at startup and works anyway. A launch inside a foreground shell call is killed when that call hits its timeout.
 - To stop that Chromium, use a pattern that cannot match the shell running it, for example `pkill -f '[m]inder-chromium-profile'`. A plain `pkill -f '<profile path>'` kills the calling shell too. chrome-devtools-mcp reconnects after the browser is relaunched on the same port.
-- After a rebuild, unregister the service worker and reload each test page, so it picks up the new `sw.js` instead of waiting for an update.
+- After a rebuild, unregister the service worker, clear the caches and reload each test page, so it picks up the new `sw.js` instead of waiting for an update. That gets the new build running; it is not a cold start (see "What counts as a cold start now").
+- A test harness that opens windows must close them itself, also when a script crashes, and must never close a page it only attached to. Track every page it opened and close them on exit.
 - A navigation to a URL that differs only by fragment does not reload, whether through `navigate_page` or `location.href`. Use `location.reload()`.
 - firefox-devtools-mcp 0.10.7:
   - `window.prompt()` returns `null` after about 70 ms, and `accept_dialog` never sees a dialog. Seed the passphrase instead.
-  - There is no `restart_firefox` tool. Unregister the SW and reload for a cold start.
+  - There is no `restart_firefox` tool, and the debugging protocol is not available. A fresh session starts with an empty profile, so restarting Firefox loses the data. For a cold start, close every page of the origin and let the worker's lifetime run out, four minutes at most after the last keep-alive, then reopen. Confirm it with `SW: Creating PeerbitCanonicalRuntime...` in the console.
   - `evaluate_script` times out after 5 s unless given a longer timeout.
   - The console list includes every open tab, so each SW line appears once per tab.
 - chrome-devtools-mcp: the task input appears in snapshots as a `textbox` with no name. `new_page` returns the whole page list, so read the new page's id from the line marked `[selected]`. `isolatedContext` starts a page with fresh storage.

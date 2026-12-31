@@ -25,6 +25,8 @@ This report replaces an earlier version that described tests which were never ru
 
 The idle timeout that drops entries (fourth row) is fixed on a third branch, `fix/peerbit-append-ack-reconnect`, which is built on both branches below. Its results are in `sw-append-ack-and-reconnect.md`.
 
+A fourth branch, `fix/peerbit-live-updates`, is built on that one and carries the live updates, the stale-head fix, the whole-log replication and the share-link changes. A fifth, `upgrade/peerbit`, moves the Peerbit packages to their current versions on top of it. Both are described in the last section of this report.
+
 ## Baseline: what `master` does
 
 ### 1. Recovery reads the wrong store
@@ -178,6 +180,8 @@ The recorded requirement is that an entry must never be dropped without an error
 
 Decision: keep the 20 s wait and the error. No change.
 
+Changed on 2026-12-30, with the owner's agreement. The 20 s check for a first entry is unchanged, so an empty program still gets the error. Once entries have started to arrive, the page now keeps waiting while their number keeps growing, and shows the list five seconds after the last new entry, for three minutes at most. The reason was a newcomer on a 25-entry program that was shown the error at 40 s while its entries were still arriving.
+
 ## Two devices that both add entries offline
 
 Run later on 2026-12-24, on `37633555`, after the checks above. One machine, Firefox and Chromium on the same program, with about 20 entries accumulated during the day.
@@ -251,6 +255,8 @@ A newcomer at a share URL for a 25-entry program, with a live holder: program bl
 
 So initial catch-up works and slows as the history grows. Replication of new entries between two open devices lags by about a minute in one direction and longer in the other.
 
+**Correction, 2026-12-30.** The last sentence was wrong about the cause. These tests read the receiver's page. The entry was in the receiver's worker about a second after the append; the page was never told. And the slow catch-up is fixed by replicating the whole log on every device. See "Second pass: live updates, cleanup and the upgrade" at the end of this report.
+
 ### What the glue did on `37633555`
 
 - The event path from worker to page works on a freshly loaded page. Counted from inside the page: 31 event frames in 39 s on Chromium, 56 in 36 s on Firefox, and 150 s without a break on Chromium.
@@ -261,7 +267,7 @@ So initial catch-up works and slows as the history grows. Replication of new ent
 
 ### Prototype on `exp/worker-alive-when-hidden`
 
-One local commit, not pushed. Changes `www/index.ts` and `www/sw.ts`:
+Landed on 2026-12-30 as the first commit of `fix/peerbit-live-updates` (13ed7125), and the experiment branch was deleted. Its one commit changed `www/index.ts` and `www/sw.ts`:
 
 - The keep-alive is sent in foreground and background tabs. On each keep-alive the worker extends its own lifetime by four minutes with `waitUntil`, because timers in a hidden tab are throttled.
 - The page listens for `join`. Events collapse into one log read at a time, and Elm receives the log only when it differs from what was last sent.
@@ -306,3 +312,85 @@ Also seen in this run, with a fresh Firefox profile and intact storage: a newcom
 - **Never open the app's IndexedDB databases by name on a profile where the app has not created them.** A status probe did `indexedDB.open("level-js-minder-peerbit-cache")` on a fresh Firefox profile. That created an empty database. The app's store then found version 1 already present, never ran its upgrade, and every write failed with `NotFoundError: IDBDatabase.transaction: 'minder-peerbit-cache' is not a known object store name`. The worker held no entries and rejected appends. Use `indexedDB.databases()` and check `objectStoreNames` first.
 - **That failure exercised the rejection path for the first time.** The worker answered an append with the `0xff, 0x04` rejection, and the page reported "Could not save 1 entry to the log. It is kept and will be retried." and kept the op in `minder-pending-ops`.
 - **The lifetime extension outlives the page.** After the last keep-alive the worker stays for up to four minutes with no client attached. It kept the corrupted databases open and blocked their deletion until the browser was closed.
+
+## Second pass: live updates, cleanup and the upgrade
+
+Run on 2026-12-30 and 31. Two branches came out of it, both on origin and neither merged into `master`:
+
+- `fix/peerbit-live-updates` (3ea6438f): ten commits on top of `fix/peerbit-append-ack-reconnect`. Glue only, on the packages `master` uses.
+- `upgrade/peerbit` (931cd126): the Peerbit packages to their current versions, one commit on top of that branch.
+
+### Correction: entries did arrive, the page was never told
+
+The sections above say an entry took 45 s to several minutes to reach another open device, and blame the library. That was wrong about the cause. Every one of those tests read the other device's **page**. The one time the other device's **worker** was read too, it held the entry while its page still showed the old list.
+
+With both read together on fresh devices, the receiving worker's log grew about one second after the append, in both directions. What was missing was a notice from the worker to its own page: the page re-read the log on the events the proxy forwards, `replicator:*` and `replication:change`, and those do not reliably follow an entry that arrived from another device. This version of the shared log has no `join` or `append` event at all.
+
+The newcomer that received 8 of 23 entries was a real and separate problem, fixed by the whole-log replication range below.
+
+### What `fix/peerbit-live-updates` changes
+
+| Commit | Change |
+|---|---|
+| 13ed7125 | Keep-alive from background tabs; the worker extends its own lifetime by four minutes on each; the page reconnects and re-reads the log on returning to the foreground. |
+| 928548ca | Listeners are attached once per program and removed when the program is released. |
+| b6bef39f | A share URL keeps waiting while entries keep arriving. |
+| 63935b2f | The head is saved right after every append; the diagnostic block from August is removed. |
+| 322bbe3a | A shared program gets 60 s to open, and the page says it is still looking after 10 s. |
+| e97bba05 | Every device replicates the whole log. Adds a debug request for the worker. |
+| 9af4b46c | The worker watches each program's entry count and tells its pages when it changes. |
+| 035b3bce | A program is released once its page is gone. Also a progress message while a shared program's entries arrive. |
+| eb980249 | The page says so when opening a stored profile is slow. |
+| 3ea6438f | A shared list is shown five seconds after its last new entry instead of ten. |
+
+### Results on `fix/peerbit-live-updates`
+
+| Check | Result |
+|---|---|
+| Cold start after an append, worker really stopped | 8 of 8: recovery one entry higher than before the restart, the entry on the page. |
+| Append interrupted by the worker being stopped | In one run the stop landed with the append in flight. After the restart the page sent the entry again from its pending store and it was saved. Nothing lost. |
+| One open device adds an entry, the other is open | 1 s to 2 s until it is on the other page. Five fresh pairs, both directions, with and without a probe on the receiving worker. |
+| Three devices, one joining late, then a 90 s pause | Seven deliveries, 0.5 s to 3.5 s. All three ended with the complete list. |
+| Pages that have gone away | Three reloads took the reference count from 1 to 4; two minutes later it was 1 again, with three releases logged. The live page's next append went through. |
+| Newcomer at a share URL, holder online | Program block at 22 s, connected at 29 s, 13 entries at 33 s and all 52 at 36 s. |
+| Time to open the stored program on a cold start | 1 s to 4 s for most of the session, 7 s to 33 s later on. See "What is still open". |
+
+### Two defects found while testing, both older than this branch
+
+- **An entry added with another device connected did not survive a cold start.** The head was saved only when a replication event fired, and with a peer already connected none fires after a local append. Reproduced before the fix: the entry was gone after a restart. Fixed in 63935b2f and 9af4b46c.
+- **A holder whose worker had run for about half an hour could not be reached.** Six newcomers in a row never connected to it and got "Could not open shared program" at 60 s. The same newcomer reached the same holder and program right after the holder's worker was restarted. It did not depend on the program or on how long the holder had been up. A browser peer is only reachable through relay reservations; the restarted worker reported four. Lost reservations are the suspected cause. The debug request now reports them so it can be checked.
+
+### What `upgrade/peerbit` needed
+
+Two changes, both in the build and the worker. The new `peerbit` creates its indexer with a dynamic `import()`, which browsers forbid in a service worker, so the worker build inlines dynamic imports. The default indexer, sqlite compiled to wasm, cannot start in a worker at all from `@peerbit/indexer-sqlite3` 3.0.26, and had been falling back to memory here anyway, so the worker uses the plain in-memory index. No application source changed for three majors of the shared log. Details are in `peerbit-learnings.md`.
+
+### Results on `upgrade/peerbit`
+
+| Check | Result |
+|---|---|
+| First start of the upgraded worker on existing data | Fresh profile with 3 entries: 3.5 s, all entries. Main profile with 70 entries: 3.5 s, all entries. |
+| Cold start, worker really stopped | 4 of 4 at 3.5 s, each a new runtime with the recovery one entry higher. A local-only program with no other holder: 1 s, 3 of 3 entries recovered. |
+| One open device adds an entry | 1 s to the other page, both directions. |
+| Pages that have gone away | Same as on the other branch: 4 back to 1 after two minutes. |
+| Firefox at a share URL, Chromium holding | Program block at 7 s, 15 entries at 23 s, all 73 a second later, list at 34 s. With the shorter quiet period, about 29 s. |
+| Chromium and Firefox both open | Chromium's entry was on Firefox and Firefox's entry was on Chromium by the first check, 74 entries on each side. |
+| Firefox cold start | Firefox appended an entry, its tab was closed, and the worker was left to run out its lifetime. On reopening, a new worker started and the list held all 75 entries, including that one. |
+| Two tabs of one profile | An append in one shows in the other after about 2.7 s. |
+
+### One result not explained
+
+The first start of the upgraded worker on the main profile, with a second page attached to the same worker at that moment, stayed on a loading screen for 120 s with no list. The next start took 1 s with everything recovered. It did not happen in two deliberate transitions, on a fresh profile and on the main profile, nor when the worker was restarted with two pages attached. The page showed a loading message throughout and no error.
+
+### What the harness got wrong this time
+
+- **Unregister and reload is no longer a cold start.** Each keep-alive holds a pending `waitUntil`, so the worker lives across both. Several "cold starts" early in this pass ran on the old worker. The procedure now stops the worker through the debugging protocol, waits until it is gone, and confirms the restart in the worker's lines.
+- **A reload that lands while the worker is still stopping** attaches the page to the dying worker or to none. Two starts took 78 s and 115 s for that reason.
+- **A self-trimming console buffer** dropped the lines a test was looking for. It no longer trims.
+- **A script that crashed left its windows open.** The helper now closes them.
+
+### What is still open
+
+- **Opening a stored program is sometimes slow.** Usually 0.1 s; 7 s to 33 s at times on the un-upgraded packages, with the time inside the shared log's own startup, which talks to the network. It became more frequent as the session went on. On the upgraded packages it was 0.1 s to 1.9 s in eight starts. The list came back in every case.
+- **Relay latency for a newcomer.** The program block has taken 5 s to over 30 s through the public relays, so a recipient may wait half a minute for a list. The bound is 60 s with a message from 10 s.
+- **A holder turning unreachable.** Suspected relay reservations; the long-running check is recorded below.
+- **Not tested:** machines on different networks, more than three devices, a mobile browser, and a real browser restart on the upgraded packages.

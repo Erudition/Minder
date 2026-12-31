@@ -282,3 +282,18 @@ The browser stops the SW after a period without activity. Measured from the mome
 - The channel drops frames for a closed channel without logging (`node_modules/@peerbit/canonical-transport/dist/src/index.js:191-194`).
 - `@peerbit/log` must be a direct dependency for the app to import it under pnpm.
 - From source, not exercised: `log.load({ reset: true, heads })` needs `Entry` objects, because it prunes with `opts.heads.map(x => x.hash)`.
+
+---
+
+## Update, 2026-12-30 and 31
+
+The sections above describe the branches of 2026-12-24. Since then, on `fix/peerbit-live-updates` and `upgrade/peerbit`:
+
+- The URL parameter always takes precedence over a stored address. A shared program gets 60 s to open, and the page keeps waiting while its entries keep arriving. A stored program is opened without a bound.
+- Every device replicates the whole log, with a fixed range from 0 to the domain's maximum. `replicate: true` gave each device only a share of the log.
+- The head is saved right after every append, and a one-second watch on each open program saves it again whenever the log grows and tells the pages. The page re-reads the log on that notice, `0xff 0x05`. This is what makes the list update live between devices.
+- The worker stays alive while its page is open, in the foreground or not. The page keeps the connection active with the client's ping, and the host closes an idle connection after two minutes, which releases a program whose page is gone.
+- The custom messages on the channel are `0xff 0x01` (append), `0xff 0x02` (broadcast of a stored append), `0xff 0x04` (rejection), `0xff 0x05` (the log changed).
+- A page can post `{ op: "__minder_debug" }` to its worker. The worker answers in the console mirror with its peer, its own addresses and how many are relay addresses, its connections, and the state of each open program.
+
+Versions on `upgrade/peerbit`: `@peerbit/canonical-client` 1.1.76, `@peerbit/canonical-host` 1.0.96, `@peerbit/program` 6.0.73, `@peerbit/shared-log` 16.0.50, `@peerbit/log` 6.2.47, `peerbit` 5.4.16, plus `@peerbit/indexer-simple` 1.3.2 for the worker's index. What the upgrade needed is in `peerbit-learnings.md`. Measurements are in `verification-report.md`.

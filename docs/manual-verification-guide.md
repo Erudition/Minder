@@ -91,3 +91,37 @@ On the other branches the entry is shown and never stored.
 3. Add an entry right away. It appears in the list at once.
 4. Expect `Reconnecting to the service worker failed` three times, then `Could not save 1 entry to the log. It is kept and will be retried.` In local storage, `CapacitorStorage.minder-pending-ops` holds the op and the program address.
 5. Reload the page. The entry is appended at startup, is in the list, and the pending record is gone.
+
+## Check 10: another device's entry appears without a reload (live-updates branch)
+
+1. Two browsers, each with a profile, or one browser with two profiles. Create a profile in the first and add two entries.
+2. Copy the share URL printed in the console (`Share URL for other browser: ...`) into the second browser. Wait for the list. It shows both entries within a minute; the page says what it is doing while it waits.
+3. Add an entry in the first browser. It appears in the second within a few seconds, with no reload and with the second browser's tab in the background. The second browser's console shows `CLIENT RECEIVED 0xff 0x05 LOG CHANGED!` and then `SENDING LOG TO ELM`.
+4. Add an entry in the second browser. It appears in the first within a few seconds.
+5. Leave both open for two minutes without touching them, then repeat step 3. Same result.
+
+On `master` the entry reaches the other device's worker but its page does not show it until a later event or a reload.
+
+## Check 11: a cold start is real, and keeps what was added (live-updates branch)
+
+Unregistering the worker and reloading no longer restarts it: the worker stays alive across both. To really stop it:
+
+1. Load `http://localhost:8899/#/task-list`, wait for the list, and add an entry.
+2. Open `chrome://serviceworker-internals` in another tab and press Stop on the worker for `localhost:8899`.
+3. Reload the app tab. Expect `SW: Creating PeerbitCanonicalRuntime...`, `ACQUIRED CANONICAL PROGRAM ... CHANNELS COUNT NOW: 1`, and `RECOVERED HEADS for ...: N entries from 1 persisted heads`, with N one more than before the entry was added.
+4. The list shows the entry. The whole start takes a few seconds; on a slow connection the page says the Peerbit host is starting.
+5. Do the same after adding an entry while a second device is open on the same program. Before the fix, that entry was lost on restart.
+
+In Firefox there is no such page. Close every tab of the site, wait four minutes, and open it again. Step 3's lines appear in the console.
+
+## Check 12: a share URL with a long history (live-updates branch)
+
+1. A profile with twenty or more entries, open in the first browser.
+2. Open its share URL in a fresh browser. The page goes through "Opening MinderLog", "Still looking for the shared program" after 10 s, "Found the shared program. Waiting for its entries.", then "Received N entries of the shared program so far. Still receiving."
+3. The list appears five seconds after the last new entry, complete. If nothing at all arrives within 20 s, or the program within 60 s, the page shows "Could not open shared program".
+
+## Check 13: a program is released when its page is gone (live-updates branch)
+
+1. Load the app and reload the tab three times in quick succession.
+2. In the app tab's console, post the debug request to the worker: `navigator.serviceWorker.controller.postMessage({ op: "__minder_debug" })`.
+3. The app tab's console shows `DEBUG programs=[{"key":...,"refs":N,...}]`. Straight after the reloads N is up to 4. Two minutes later it is 1, and `RELEASED PROGRAM PORT FOR KEY ...` has been logged once per stale page. An append from the remaining page is acknowledged.
