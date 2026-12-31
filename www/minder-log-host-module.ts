@@ -8,6 +8,7 @@ import {
 import { Entry } from "@peerbit/log";
 import { createSharedLogService } from "@peerbit/shared-log-proxy/host";
 import { SharedLogService } from "@peerbit/shared-log-proxy";
+import { MAX_U64, type ReplicationOptions } from "@peerbit/shared-log";
 import { MinderLog } from "./minder-log.js";
 import { IndexedDBStore } from "./minder-idb-store.js";
 
@@ -16,6 +17,28 @@ import { IndexedDBStore } from "./minder-idb-store.js";
 // `detach` holds the removal functions for the listeners on the program's
 // log. They are attached once per program instance and run on release.
 const openPrograms: Map<string, { program: MinderLog; refs: number; channels: Set<CanonicalChannel>; detach: Array<() => void> }> = new Map();
+
+// Every device is to hold the whole log. `replicate: true` makes the peer an
+// adaptive replicator, which takes only the share of the log the rebalancer
+// hands it. Entries then reached other devices late or not at all. A fixed range
+// from 0 to the domain's maximum covers every entry.
+// `factor: "all"` would say the same thing, but in @peerbit/shared-log 13.2.15
+// it fails: the range code denormalizes the factor before it tests for "all",
+// which turns the string into NaN, and the 64-bit conversion then throws.
+// The domain only exists once the log is open, and this app's log uses the
+// library default, which is 64-bit. The program is opened with that range, and
+// corrected afterwards if its domain turns out to be different.
+const wholeLogRange = (maxValue: number | bigint): ReplicationOptions => ({
+	offset: typeof maxValue === "bigint" ? 0n : 0,
+	normalized: false,
+	factor: maxValue,
+});
+const replicateWholeLog = (): ReplicationOptions => wholeLogRange(MAX_U64);
+const ensureWholeLogReplication = async (program: MinderLog): Promise<void> => {
+	const maxValue: number | bigint | undefined = (program as any).log?.indexableDomain?.numbers?.maxValue;
+	if (maxValue === undefined || maxValue === MAX_U64) return;
+	await program.log.replicate(wholeLogRange(maxValue) as any, { reset: true } as any);
+};
 
 // Head-hash persistence. The service worker cannot install OPFS sqlite3_vfs
 // (no COOP/COEP headers → no SharedArrayBuffer/Atomics), so @peerbit's
@@ -131,6 +154,29 @@ const releaseProgram = async (key: string, port: CanonicalChannel): Promise<void
 	await existing.program.close();
 };
 
+// Diagnostic snapshot of the open programs, for the worker's debug request.
+export const describeOpenPrograms = async (): Promise<unknown[]> => {
+	const out: unknown[] = [];
+	for (const [key, entry] of openPrograms) {
+		const shared = (entry.program as any).log;
+		let replicators: unknown = "n/a";
+		try {
+			const set = await shared?.getReplicators?.();
+			replicators = set ? [...set].map((p: any) => "…" + String(p).slice(-6)) : [];
+		} catch (e) {
+			replicators = "error";
+		}
+		let heads = -1;
+		let length = -1;
+		try {
+			heads = (await shared.log.getHeads(true).all()).length;
+			length = (await shared.log.toArray()).length;
+		} catch (e) {}
+		out.push({ key: "…" + key.slice(-8), refs: entry.refs, heads, length, replicators });
+	}
+	return out;
+};
+
 const acquireProgram = async (
 	ctx: CanonicalContext,
 	address: string | { toString(): string },
@@ -157,7 +203,7 @@ const acquireProgram = async (
 		try {
 			console.log(`ACQUIRE: reuse-open attempt for ${addressKey}`);
 			program = await peer.open<MinderLog>(addressKey, {
-				args: { replicate: true },
+				args: { replicate: replicateWholeLog() },
 				existing: "reuse",
 				timeout: 10_000,
 			});
@@ -170,13 +216,14 @@ const acquireProgram = async (
 			console.warn(`Failed to open program at address ${addressKey} (mode=create), creating new MinderLog:`, e);
 			console.log(`ACQUIRE: creating new MinderLog, id=${id.length} bytes`);
 			program = await peer.open<MinderLog>(new MinderLog({ id }), {
-				args: { replicate: true },
+				args: { replicate: replicateWholeLog() },
 			});
 			console.log(`ACQUIRE: new MinderLog open RESOLVED, saving...`);
 			await program.save();
 			console.log(`ACQUIRE: SAVED PROGRAM ${program.address.toString()}, blocks.has: ${await peer.services.blocks.has(program.address.toString())}`);
 		}
 	}
+	await ensureWholeLogReplication(program);
 	const storedKey = program.address.toString();
 	let entry = openPrograms.get(storedKey);
 	// Listeners and timers go on the program once per program instance, not per
