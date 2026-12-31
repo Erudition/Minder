@@ -22,6 +22,10 @@ Ignoring inability to install OPFS sqlite3_vfs: Cannot install OPFS: Missing Sha
 
 Without those headers the index starts empty and `toArray()` returns 0 until something reloads it. The static test server sends no such headers, and GitHub Pages cannot be configured to send them.
 
+### Do not open the app's databases by name before the app has
+
+The stores are `level-js-minder-peerbit-blocks`, `-cache`, `-keychain` and `-heads`. `browser-level` opens a database at version 1 and creates its object store only when it has to upgrade. If a probe calls `indexedDB.open()` on that name first, on a profile where the app has not created it, an empty version-1 database comes into being. The app then finds nothing to upgrade and every write fails with `NotFoundError: IDBDatabase.transaction: 'minder-peerbit-cache' is not a known object store name`. The worker holds no entries and rejects appends. A diagnostic probe did this to a fresh Firefox profile on 2026-12-30. List with `indexedDB.databases()` and check `objectStoreNames` before any transaction.
+
 ### Head hashes are saved on local appends
 
 `persistHeadHashes` runs on `replication:change` and `replicator:join`, and a local append fires `replication:change`. The write lands a few seconds after the append. At 1.5 s the heads store still held the old value. By 8 s it held the new hash.
@@ -45,6 +49,8 @@ When testing, keep holder and receiver actions in one script. The delay between 
 `acquireProgram` adds its listeners on every call and nothing removes them. A worker that stays alive collects six more on each page load: two for head persistence and four diagnostic ones that predate it.
 
 On `exp/worker-alive-when-hidden` the keep-alive is also sent from background tabs, and the worker calls `waitUntil` for four minutes on each keep-alive, since timers in a hidden tab are throttled. With one keep-alive delivered and the rest blocked from the page, the worker was still acknowledging appends at about 280 s.
+
+Measured on real background tabs on 2026-12-30: Chrome stretched the 20 s keep-alive to about one wake-up a minute after the first minute hidden, while Firefox kept it at 20 s for six minutes. The worker stayed alive for 12 minutes hidden in Chromium and 6 in Firefox, and acknowledged appends typed in the hidden tab. After the last keep-alive the worker stays for up to four minutes even with no page attached.
 
 ### Frames for a closed channel are dropped without a log
 
@@ -119,7 +125,8 @@ The library's event stream from worker to page does deliver on a page that has j
   - There is no `restart_firefox` tool. Unregister the SW and reload for a cold start.
   - `evaluate_script` times out after 5 s unless given a longer timeout.
   - The console list includes every open tab, so each SW line appears once per tab.
-- chrome-devtools-mcp: the task input appears in snapshots as a `textbox` with no name. `new_page` returns the whole page list, so read the new page's id from the line marked `[selected]`. `isolatedContext` starts a page with fresh storage. In this session every new page opened as its own window, so selecting another page did not put one in the background, and a hidden tab could not be produced.
+- chrome-devtools-mcp: the task input appears in snapshots as a `textbox` with no name. `new_page` returns the whole page list, so read the new page's id from the line marked `[selected]`. `isolatedContext` starts a page with fresh storage.
+- chrome-devtools-mcp keeps pages active. It opens every page as its own window and calls `emulateFocusedPage(true)` on each page it operates on, so that page always reports `visible` and is never throttled. A background tab cannot be observed or produced through its page tools. To test one, keep that tab away from them: create it with `Target.createTarget` (`newWindow: false`) on the debugging port, hide it by activating another tab of the same window with `Target.activateTarget`, and read it with `Runtime.evaluate`. `Input.insertText` and `Input.dispatchKeyEvent` type into the hidden tab.
 - chrome-devtools-mcp `list_console_messages` returns the oldest messages first. A filtered read of the first page never sees new lines. A large listing can also pass the client's 16 MiB limit for one message and drop the connection to the server, which closed the app tab when it came back. Do not list that console on a long-lived page.
 - To watch the service worker over time, record its lines in the page. `www/index.ts` forwards them as `postMessage({ type: "sw-debug", msg, level })` on `navigator.serviceWorker`. On Chromium, pass the listener as the `initScript` of `navigate_page` so it is installed before the page's own scripts.
 - firefox-devtools-mcp `list_console_messages` returns text unless `format` is `json`. `limit` counts from the start of the `sinceMs` window, so use a short window to see the latest lines.
