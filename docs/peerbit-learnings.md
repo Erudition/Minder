@@ -74,7 +74,7 @@ With a true restart the recovery ran each time on the un-upgraded packages and b
 
 Opening a program the device already holds usually takes 0.1 s. During the 2026-12-30 session it sometimes took 7 s to 26 s, on both the un-upgraded and the upgraded packages, with the time spent inside `peer.open` before anything of ours runs. The wait is in the shared log's own startup, which talks to the network. It got more frequent as the session went on and dozens of test peers had been created from one address, so the relays are the likely cause. The list came back in every case. The page now says the Peerbit host is starting after 10 s.
 
-On the upgraded packages, eight true cold starts in a row took 3.5 s each.
+On the upgraded packages, four true cold starts in a row took 3.5 s each, and the program open inside them 1.0 s to 1.3 s.
 
 ### Frames for a closed channel are dropped without a log
 

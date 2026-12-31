@@ -288,7 +288,7 @@ The Chrome DevTools MCP connection dropped once with "wrote more than 16 MiB to 
 
 ## Background tabs
 
-Run on 2026-12-30 on the prototype `e7dbe1fe`, to check the list freshness requirement in `AGENTS.md`. Each browser had one app tab that was put in the background for several minutes, then brought back.
+Run on 2026-12-30 on the prototype `e7dbe1fe`, to check the list freshness requirement in `AGENTS.md`. Each browser had one app tab that was put in the background for several minutes, then brought back. Repeated on the final upgraded build on 2026-12-31 with the same result, recorded in the last section.
 
 | Check | Chromium 141 | Firefox 149 |
 |---|---|---|
@@ -369,13 +369,15 @@ Two changes, both in the build and the worker. The new `peerbit` creates its ind
 | Check | Result |
 |---|---|
 | First start of the upgraded worker on existing data | Fresh profile with 3 entries: 3.5 s, all entries. Main profile with 70 entries: 3.5 s, all entries. |
-| Cold start, worker really stopped | 4 of 4 at 3.5 s, each a new runtime with the recovery one entry higher. A local-only program with no other holder: 1 s, 3 of 3 entries recovered. |
+| Cold start, worker really stopped | 4 of 4 at 3.5 s, each a new runtime. A local-only program with no other holder: 1 s, `RECOVERED HEADS: 3 entries`, all three on the page. After an append on the main profile: 1 s, the recovery one entry higher. |
 | One open device adds an entry | 1 s to the other page, both directions. |
 | Pages that have gone away | Same as on the other branch: 4 back to 1 after two minutes. |
 | Firefox at a share URL, Chromium holding | Program block at 7 s, 15 entries at 23 s, all 73 a second later, list at 34 s. With the shorter quiet period, about 29 s. |
 | Chromium and Firefox both open | Chromium's entry was on Firefox and Firefox's entry was on Chromium by the first check, 74 entries on each side. |
 | Firefox cold start | Firefox appended an entry, its tab was closed, and the worker was left to run out its lifetime. On reopening, a new worker started and the list held all 75 entries, including that one. |
 | Two tabs of one profile | An append in one shows in the other after about 2.7 s. |
+| Background tab | Genuinely hidden for 190 s: keep-alive every 20 s throughout. An entry typed into the hidden tab was acknowledged, with no reconnect and no worker restart. The list showed it as soon as the tab was visible again. |
+| A share URL nobody serves, and a malformed one | Well-formed but unserved: "Still looking" at 12 s, "Could not open shared program" at 62 s. Malformed: the error at 3 s. No blank list and no implicit create in either case. |
 
 ### One result not explained
 
@@ -390,7 +392,7 @@ The first start of the upgraded worker on the main profile, with a second page a
 
 ### What is still open
 
-- **Opening a stored program is sometimes slow.** Usually 0.1 s; 7 s to 33 s at times on the un-upgraded packages, with the time inside the shared log's own startup, which talks to the network. It became more frequent as the session went on. On the upgraded packages it was 0.1 s to 1.9 s in eight starts. The list came back in every case.
+- **Opening a stored program is sometimes slow.** Usually 0.1 s; 7 s to 33 s at times on the un-upgraded packages, with the time inside the shared log's own startup, which talks to the network. It became more frequent as the session went on. On the upgraded packages the open took 0.1 s to 2 s in seven starts. The list came back in every case.
 - **Relay latency for a newcomer.** The program block has taken 5 s to over 30 s through the public relays, so a recipient may wait half a minute for a list. The bound is 60 s with a message from 10 s.
 - **A holder turning unreachable.** Suspected relay reservations; the long-running check is recorded below.
 - **Not tested:** machines on different networks, more than three devices, a mobile browser, and a real browser restart on the upgraded packages.
